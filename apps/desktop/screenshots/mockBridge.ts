@@ -533,7 +533,8 @@ const workbenchSnapshot: WorkbenchSnapshot = {
     { id: 'f2', name: 'notes', displayPath: '~/notes', isGitRepo: false },
   ],
   herdrSession: 'aiopt',
-  herdrAvailable: true,
+  herdrAvailable: false,
+  localWorkers: { codexAvailable: true },
   herdrProbe: {
     installed: true,
     source: 'path',
@@ -728,15 +729,20 @@ if (select) {
   }, 50);
 }
 
-// Workbench, Sessions and MCP have no menu command, so their tab is opened by clicking the tab button.
-const CLICK_TABS: Record<string, string> = { workbench: 'Workbench', sessions: 'Sessions', mcp: 'MCP' };
-const clickTab = tab ? CLICK_TABS[tab] : undefined;
-if (clickTab) {
+// These screenshot destinations open through the visible navigation.
+const CLICK_TABS: Record<string, readonly string[]> = {
+  workbench: ['Workbench'],
+  sessions: prefs.experimentalMode ? ['Workbench', 'Agent sessions'] : ['Sessions'],
+  mcp: ['MCP'],
+};
+const clickTabs = tab ? CLICK_TABS[tab] : undefined;
+if (clickTabs) {
+  let index = 0;
   const timer = setInterval(() => {
-    const button = [...document.querySelectorAll('button')].find((b) => b.textContent === clickTab);
-    if (button) {
-      clearInterval(timer);
-      button.click();
-    }
+    const button = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === clickTabs[index]);
+    if (!button) return;
+    button.click();
+    index += 1;
+    if (index === clickTabs.length) clearInterval(timer);
   }, 50);
 }

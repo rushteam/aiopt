@@ -7,6 +7,7 @@
     "home": "Home"
   },
   "titleBar": {
+    "navigation": "Main navigation",
     "menu": "Menu",
     "menuItems": {
       "settings": "Settings",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "Agent sessions",
     "title": "Sessions",
     "search": "Search sessions",
     "agentFilter": "Filter by agent",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "Workers only run inside these folders; the coordinator can only read them."
     },
+    "agents": {
+      "label": "Task agent",
+      "defaultLabel": "Default task agent",
+      "startHint": "Start the Pi coordinator. Each task can use Pi or the local Codex CLI.",
+      "codexHint": "Codex uses its CLI configuration and workspace sandbox. Elevated permissions are denied.",
+      "codexUnavailable": "Codex CLI is unavailable. Install it locally and restart the workbench."
+    },
     "writeGate": {
       "title": "Write outside the workbench folders",
       "writeMessage": "Task “{{task}}” wants to write a file outside the workbench folders:",
@@ -912,6 +921,7 @@
       "title": "Proposed tasks",
       "hint": "Pick a folder for each task, then approve it. Nothing runs until you do.",
       "blocked": {
+        "agent": "Codex requires the local workbench and an installed Codex CLI.",
         "session": "Start the workbench first.",
         "folder": "Pick a folder first.",
         "limit": "Too many tasks are running."
@@ -1207,7 +1217,7 @@
       "failed": "Failed"
     },
     "failure": {
-      "herdr_error": "herdr couldn't start the agent.",
+      "herdr_error": "Could not start the task agent. Check its CLI setup and the task folder.",
       "folder_missing": "The folder no longer exists.",
       "agent_lost": "The agent's pane closed."
     },

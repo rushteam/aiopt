@@ -7,6 +7,7 @@
     "home": "ホーム"
   },
   "titleBar": {
+    "navigation": "メインナビゲーション",
     "menu": "メニュー",
     "menuItems": {
       "settings": "設定",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "Agent セッション",
     "title": "セッション",
     "search": "セッションを検索",
     "agentFilter": "エージェントで絞り込み",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "エージェントはこれらのフォルダー内でのみ実行されます。コーディネーターは読み取りのみ可能です。"
     },
+    "agents": {
+      "label": "タスクの Agent",
+      "defaultLabel": "既定のタスク Agent",
+      "startHint": "Pi コーディネーターを起動します。各タスクで Pi またはローカルの Codex CLI を選べます。",
+      "codexHint": "Codex は CLI の設定と作業ディレクトリのサンドボックスを使います。権限の昇格は拒否されます。",
+      "codexUnavailable": "Codex CLI が見つかりません。インストールしてワークベンチを再起動してください。"
+    },
     "writeGate": {
       "title": "ワークベンチのフォルダー外への書き込み",
       "writeMessage": "タスク「{{task}}」がワークベンチのフォルダー外にファイルを書き込もうとしています：",
@@ -912,6 +921,7 @@
       "title": "提案されたタスク",
       "hint": "各タスクのフォルダーを選んでから承認してください。承認するまで何も実行されません。",
       "blocked": {
+        "agent": "Codex にはローカルのワークベンチと Codex CLI が必要です。",
         "session": "先にワークベンチを開始してください。",
         "folder": "先にフォルダーを選んでください。",
         "limit": "実行中のタスクが上限に達しています。"
@@ -1207,7 +1217,7 @@
       "failed": "失敗"
     },
     "failure": {
-      "herdr_error": "herdr がエージェントを起動できませんでした。",
+      "herdr_error": "タスクの Agent を起動できません。CLI の設定とタスクのフォルダーを確認してください。",
       "folder_missing": "フォルダーが存在しません。",
       "agent_lost": "エージェントのペインが閉じられました。"
     },

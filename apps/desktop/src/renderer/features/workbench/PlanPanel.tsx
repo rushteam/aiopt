@@ -108,8 +108,10 @@ export function PlanPanel({
             t={t}
             folders={wb.folders}
             skills={wb.skills}
+            codexAvailable={wb.localWorkers?.codexAvailable}
             submitLabel={t('workbench.tasks.create')}
             initial={{
+              agent: wb.settings.defaultAgent ?? 'pi',
               title: draftSeed?.title ?? '',
               prompt: draftSeed?.prompt ?? '',
               folderId: wb.folders.length === 1 ? (wb.folders[0]?.id ?? null) : null,

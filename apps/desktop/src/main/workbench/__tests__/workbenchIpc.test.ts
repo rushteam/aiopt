@@ -213,6 +213,8 @@ describe('workbench ipc', () => {
         reg.invoke(IPC_CHANNELS.workbenchTaskCreate, { title: 't', prompt: 'p', folderId: 'id1', isolated: 'yes' }, trusted),
       ),
     ).toBe('INVALID_PARAMS');
+    expect(await codeOf(reg.invoke(IPC_CHANNELS.workbenchTaskCreate, { title: 't', prompt: 'p', agent: '/usr/bin/sh' }, trusted))).toBe('INVALID_PARAMS');
+    expect(await codeOf(reg.invoke(IPC_CHANNELS.workbenchSettingsUpdate, { defaultAgent: 'arbitrary' }, trusted))).toBe('INVALID_PARAMS');
     expect(await codeOf(reg.invoke(IPC_CHANNELS.workbenchTaskCreate, null, trusted))).toBe('INVALID_PARAMS');
     expect(
       await codeOf(

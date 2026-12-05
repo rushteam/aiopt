@@ -18,6 +18,8 @@ import {
   isValidFolderSegment,
   isValidWorkbenchId,
   isValidWriteRequestId,
+  isWorkbenchAgent,
+  type WorkbenchAgent,
 } from '../../shared/workbench';
 import type { WorkbenchManager } from './workbenchManager';
 import type { FolderOps } from './folderOps';
@@ -98,6 +100,12 @@ function optionalBoolean(raw: unknown, name: string): boolean | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'boolean') throwIpcError('INVALID_PARAMS', `${name} must be a boolean`);
   return raw;
+}
+
+function optionalAgent(value: unknown): WorkbenchAgent | undefined {
+  if (value === undefined) return undefined;
+  if (!isWorkbenchAgent(value)) throwIpcError('INVALID_PARAMS', 'invalid worker agent');
+  return value;
 }
 
 /** A non-empty, de-duplicated list of task ids, at most one proposal's worth. */
@@ -273,6 +281,7 @@ export function registerWorkbenchIpc(
       prompt: requireText(obj.prompt, 'prompt', WORKBENCH_LIMITS.taskPrompt),
       folderId: optionalFolderId(obj.folderId) ?? null,
       isolated: optionalBoolean(obj.isolated, 'isolated') ?? false,
+      ...(obj.agent === undefined ? {} : { agent: optionalAgent(obj.agent) }),
     });
     return snapshot();
   });
@@ -287,6 +296,7 @@ export function registerWorkbenchIpc(
       folderId: optionalFolderId(obj.folderId),
       isolated: optionalBoolean(obj.isolated, 'isolated'),
       dependsOn: optionalDependsOn(obj.dependsOn),
+      ...(obj.agent === undefined ? {} : { agent: optionalAgent(obj.agent) }),
     });
     return snapshot();
   });
@@ -424,6 +434,7 @@ export function registerWorkbenchIpc(
       autoLaunchDependents: optionalBoolean(obj.autoLaunchDependents, 'autoLaunchDependents'),
       herdrSshTarget,
       taskSkills: optionalBoolean(obj.taskSkills, 'taskSkills'),
+      ...(obj.defaultAgent === undefined ? {} : { defaultAgent: optionalAgent(obj.defaultAgent) }),
     });
     return snapshot();
   });

@@ -30,6 +30,14 @@ export function ChatIcon({ size }: { size?: number }) {
   );
 }
 
+export function SessionsIcon() {
+  return (
+    <Glyph>
+      <path d="M8 4h11a1 1 0 0 1 1 1v11m-5 4H5a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1zM8 12h4m-4 4h3" />
+    </Glyph>
+  );
+}
+
 /** A small graph: the plan's task DAG. */
 export function PlanIcon({ size }: { size?: number }) {
   return (

@@ -182,6 +182,12 @@ export function taskAllows(action: TaskAction, status: TaskStatus): boolean {
 /** Where a task came from. */
 export type TaskOrigin = 'orchestrator' | 'user';
 
+export type WorkbenchAgent = 'pi' | 'codex';
+
+export function isWorkbenchAgent(value: unknown): value is WorkbenchAgent {
+  return value === 'pi' || value === 'codex';
+}
+
 /** A task as the renderer sees it. */
 export interface TaskView {
   id: string;
@@ -189,6 +195,7 @@ export interface TaskView {
   prompt: string;
   status: TaskStatus;
   origin: TaskOrigin;
+  agent?: WorkbenchAgent;
   /**
    * The granted folder the worker runs (or will run) in. While proposed it is the
    * orchestrator's suggestion or the user's pick; null when neither has chosen one.
@@ -302,6 +309,7 @@ export interface HerdrProbeView {
 export interface WorkbenchSettings {
   /** Approve the coordinator's proposals as they arrive (user-asked turns only); they then run when ready. */
   autoRun: boolean;
+  defaultAgent?: WorkbenchAgent;
   /**
    * Tell the coordinator when a task needs review, needs input, fails, or is marked done/stopped.
    * This is what lets it drive a plan from review to done; with it off, the user marks tasks done.
@@ -326,6 +334,7 @@ export interface WorkbenchSettings {
 
 export const DEFAULT_WORKBENCH_SETTINGS: Readonly<WorkbenchSettings> = {
   autoRun: false,
+  defaultAgent: 'pi',
   notifyCoordinator: true,
   autoLaunchDependents: false,
   herdrSshTarget: null,
@@ -504,6 +513,7 @@ export interface WorkbenchSnapshot {
   herdrSession: string;
   /** Whether the herdr binary was found (the tasks side needs it; chat does not). */
   herdrAvailable: boolean;
+  localWorkers?: { codexAvailable: boolean };
   /** CLI probe (PATH first, then AiOpt-managed install). Independent of `status`. */
   herdrProbe: HerdrProbeView;
   /** Saved conversations, newest first. The current one is absent until it has a message. */

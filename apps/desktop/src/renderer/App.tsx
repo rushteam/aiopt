@@ -1,8 +1,3 @@
-// App root. A top tab bar switches between the peer screens (Providers / Skills /
-// Usage / Workbench); a gear on that bar toggles the Settings surface, which floats
-// above the active tab rather than replacing it. The native menu can also drive
-// both (Settings / Usage / Skills / About commands arrive via `onMenuCommand`).
-
 import { useCallback, useEffect, useState } from 'react';
 import { token } from './themes/tokens';
 import { useTheme } from './themes/ThemeProvider';
@@ -16,21 +11,16 @@ import { McpHome } from './features/mcp/McpHome';
 import { SkillsHome } from './features/skills/SkillsHome';
 import { WorkbenchHome } from './features/workbench/WorkbenchHome';
 import { TitleBar } from './components/TitleBar';
-import { BackgroundLines } from './components/background/BackgroundLines';
-import { type AppTab } from './components/TabBar';
+import { AppNavigation, type AppTab } from './components/AppNavigation';
 import { MENU_COMMANDS, type MenuCommand } from '../shared/menuCommands';
-import type { TaskSeed } from './features/workbench/taskSeed';
 
 export function App() {
   const { resolved, setPreference } = useTheme();
   const [tab, setTab] = useState<AppTab>('providers');
-  // Settings floats above the active tab. `null` = closed; otherwise the section
-  // to show. It's a separate axis from `tab` so closing Settings returns you to
-  // wherever you were, not to a fixed "home".
+  // Preserve the previous destination so closing Settings returns to it.
   const [settingsSection, setSettingsSection] = useState<SettingsSectionId | null>(null);
   const [experimentalMode, setExperimentalMode] = useState(false);
-  /** A task draft handed from Sessions to the workbench's new-task form (one-shot). */
-  const [taskSeed, setTaskSeed] = useState<TaskSeed | null>(null);
+  const showWorkbench = experimentalMode && (tab === 'workbench' || tab === 'sessions');
 
   useEffect(() => {
     let active = true;
@@ -58,7 +48,7 @@ export function App() {
     else if (command === MENU_COMMANDS.showUsage) {
       setSettingsSection(null);
       setTab('usage');
-    }     else if (command === MENU_COMMANDS.showSkills) {
+    } else if (command === MENU_COMMANDS.showSkills) {
       setSettingsSection(null);
       setTab('skills');
     } else if (command === MENU_COMMANDS.showWorkbench) {
@@ -68,8 +58,7 @@ export function App() {
     } else if (command === MENU_COMMANDS.checkForUpdates) {
       setSettingsSection('about');
       void window.aiopt.update.check();
-    }
-    else if (command === MENU_COMMANDS.showAbout) setSettingsSection('about');
+    } else if (command === MENU_COMMANDS.showAbout) setSettingsSection('about');
   }, [experimentalMode]);
 
   useEffect(() => window.aiopt.onMenuCommand(handleMenuCommand), [handleMenuCommand]);
@@ -83,78 +72,37 @@ export function App() {
   );
   useAppShortcut('toggle-theme', toggleTheme);
 
-  const settingsOpen = settingsSection !== null;
-
-  // The window is a column: the top bar (tabs + settings gear, plus the macOS
-  // hamburger) on one row, then the active screen fills the rest, over the ambient
-  // background lines.
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        flex: 1,
-        minHeight: 0,
-        background: token('bg'),
-        color: token('text'),
-      }}
-    >
-      <TitleBar
-        onCommand={handleMenuCommand}
-        onQuit={() => window.aiopt.quit()}
-        tab={tab}
-        onSelectTab={(next) => {
-          setSettingsSection(null);
-          setTab(next);
-        }}
-        settingsOpen={settingsOpen}
-        experimentalMode={experimentalMode}
-      />
-      <UpdateNotice onOpen={() => setSettingsSection('about')} />
-      {/* The ambient lines sit behind the tab screens (transparent roots, opaque cards).
-          Settings paints its own opaque ground, so it isn't drawn there at all. */}
-      <div
-        style={{
-          position: 'relative',
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}
-      >
-        {!settingsOpen && <BackgroundLines />}
-        <div
-          style={{
-            position: 'relative',
-            flex: 1,
-            minHeight: 0,
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
+    <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, background: token('bg'), color: token('text') }}>
+      <TitleBar onCommand={handleMenuCommand} onQuit={() => window.aiopt.quit()} />
+      <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <AppNavigation
+          active={settingsSection !== null ? 'settings' : showWorkbench ? 'workbench' : tab}
+          experimentalMode={experimentalMode}
+          onSelect={(next) => {
+            setSettingsSection(null);
+            setTab(next);
           }}
-        >
+          onSettings={() => setSettingsSection((current) => current === null ? 'general' : null)}
+        />
+        <div style={{ flex: 1, minHeight: 0, minWidth: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          <UpdateNotice onOpen={() => setSettingsSection('about')} />
           {settingsSection !== null ? (
-            <SettingsView initialSection={settingsSection} onClose={() => setSettingsSection(null)} />
+            <SettingsView
+              active={settingsSection}
+              onSelect={setSettingsSection}
+              onClose={() => setSettingsSection(null)}
+            />
+          ) : showWorkbench ? (
+            <WorkbenchHome initialView={tab === 'sessions' ? 'sessions' : 'chat'} />
           ) : tab === 'usage' ? (
             <UsageHome />
           ) : tab === 'sessions' ? (
-            <SessionsHome
-              onCreateTask={
-                experimentalMode
-                  ? (seed) => {
-                      setTaskSeed(seed);
-                      setTab('workbench');
-                    }
-                  : undefined
-              }
-            />
+            <SessionsHome />
           ) : tab === 'mcp' ? (
             <McpHome />
           ) : tab === 'skills' ? (
             <SkillsHome />
-          ) : tab === 'workbench' ? (
-            <WorkbenchHome taskSeed={taskSeed} onTaskSeedUsed={() => setTaskSeed(null)} />
           ) : (
             <ProvidersHome />
           )}

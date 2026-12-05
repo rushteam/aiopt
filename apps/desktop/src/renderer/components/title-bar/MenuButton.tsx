@@ -20,11 +20,7 @@ import { hoverBackground } from '../../lib/hover';
 import { useT } from '../../i18n';
 import { MENU_COMMANDS, type MenuCommand } from '../../../shared/menuCommands';
 
-// Omit anything that's already a tab: Usage and Skills are tabs, so they're
-// dropped here to avoid a duplicate path. Settings (also reachable via the gear),
-// Check for Updates, and About stay — they're not tabs.
 const ITEMS: ReadonlyArray<{ command: MenuCommand; labelKey: string }> = [
-  { command: MENU_COMMANDS.openSettings, labelKey: 'titleBar.menuItems.settings' },
   { command: MENU_COMMANDS.checkForUpdates, labelKey: 'titleBar.menuItems.checkForUpdates' },
   { command: MENU_COMMANDS.showAbout, labelKey: 'titleBar.menuItems.about' },
 ];
@@ -40,6 +36,7 @@ export function MenuButton({
   const t = useT();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // While open, dismiss on an outside pointer-down or Escape.
@@ -49,7 +46,10 @@ export function MenuButton({
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
@@ -68,6 +68,7 @@ export function MenuButton({
 
   const select = (command: MenuCommand) => {
     setOpen(false);
+    triggerRef.current?.focus();
     onCommand(command);
   };
 
@@ -113,6 +114,7 @@ export function MenuButton({
   return (
     <div ref={rootRef} style={{ position: 'relative', WebkitAppRegion: 'no-drag' } as CSSProperties}>
       <button
+        ref={triggerRef}
         type="button"
         aria-label={t('titleBar.menu')}
         aria-haspopup="menu"
@@ -143,7 +145,7 @@ export function MenuButton({
           style={{
             position: 'absolute',
             top: 34,
-            left: 0,
+            right: 0,
             minWidth: 180,
             background: token('surface'),
             border: `1px solid ${token('border')}`,

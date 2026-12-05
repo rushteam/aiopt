@@ -162,6 +162,7 @@ export type NodeWorkbenchDeps = Pick<
   | 'exec'
   | 'spawnDetached'
   | 'spawnPi'
+  | 'spawnWorker'
   | 'isGitRepo'
   | 'now'
   | 'sleep'
@@ -185,6 +186,21 @@ export function createNodeWorkbenchDeps(): NodeWorkbenchDeps {
       // stderr is discarded, not logged: it can echo prompt text or file contents.
       const child = spawn(file, [...args], { stdio: ['pipe', 'pipe', 'ignore'], env, cwd });
       return child as unknown as PiChild;
+    },
+    spawnWorker: (file, args, env, cwd) => {
+      const child = spawn(file, [...args], { detached: true, stdio: ['pipe', 'pipe', 'ignore'], env, cwd });
+      // A shutdown can overlap a prompt or an already-closed stdin.
+      child.stdin.on('error', () => {});
+      let exited = false;
+      child.on('exit', () => { exited = true; });
+      return {
+        stdin: child.stdin,
+        stdout: child.stdout,
+        on: child.on.bind(child) as PiChild['on'],
+        kill: (signal) => {
+          if (!exited && child.pid) process.kill(-child.pid, signal);
+        },
+      };
     },
     isGitRepo: async (dir) => {
       if (gitBinary === undefined) {

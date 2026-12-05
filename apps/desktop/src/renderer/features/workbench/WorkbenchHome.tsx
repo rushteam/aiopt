@@ -78,9 +78,11 @@ import { acceptTaskMentionDrag, insertTaskMention, readTaskMentionDrop } from '.
 import { ChatEntry, estimateChatItemHeight } from './ChatEntry';
 import { useMentionSource } from './mentionPicker';
 import { hasEntryDrag, readEntryDrag, type DraggedEntry } from './entryDrag';
+import { SessionsHome } from '../sessions/SessionsHome';
 import type { TaskSeed } from './taskSeed';
 import { WorkspaceTabScreen } from '../../components/TabScreenShell';
 import { VirtualChatList } from '../../components/ui/VirtualChatList';
+import './workbenchChat.css';
 
 /** Whether the window is narrower than NARROW_WINDOW (tracks resizes). */
 function useNarrowWindow(): boolean {
@@ -96,14 +98,7 @@ function useNarrowWindow(): boolean {
   return narrow;
 }
 
-export function WorkbenchHome({
-  taskSeed = null,
-  onTaskSeedUsed,
-}: {
-  /** Opens the new-task form prefilled (from Sessions). */
-  taskSeed?: TaskSeed | null;
-  onTaskSeedUsed?: () => void;
-} = {}) {
+export function WorkbenchHome({ initialView = 'chat' }: { initialView?: 'chat' | 'sessions' } = {}) {
   const t = useT();
   const wb = useWorkbench();
   const [error, setError] = useState<string | null>(null);
@@ -127,7 +122,18 @@ export function WorkbenchHome({
   const running = wb.status === 'ready';
 
   // ── What the content area shows ──
-  const [view, setView] = useState<WorkbenchView>({ kind: 'chat' });
+  const [view, setView] = useState<WorkbenchView>({ kind: initialView });
+  const [sessionsOpened, setSessionsOpened] = useState(initialView === 'sessions');
+  const selectView = (next: WorkbenchView): void => {
+    if (next.kind === 'sessions') setSessionsOpened(true);
+    setView(next);
+  };
+  const [taskSeed, setTaskSeed] = useState<TaskSeed | null>(null);
+  const createTaskFromSession = useCallback((seed: TaskSeed) => {
+    setTaskSeed(seed);
+    setView({ kind: 'plan' });
+  }, []);
+  const clearTaskSeed = useCallback(() => setTaskSeed(null), []);
   // A code block a message holds without a source, shown in a temporary view (memory only).
   const [snippet, setSnippet] = useState<{ id: number; text: string; lang: string } | null>(null);
   const selectedTask = view.kind === 'task' ? (wb.tasks.find((task) => task.id === view.id) ?? null) : null;
@@ -140,11 +146,6 @@ export function WorkbenchHome({
     if (view.kind === 'snippet' && snippet?.id !== view.id) setView({ kind: 'chat' });
   }, [view, wb.tasks, wb.folders, snippet]);
   const selectTask = useCallback((id: string) => setView({ kind: 'task', id }), []);
-  // A draft handed over from Sessions opens the plan's new-task form.
-  useEffect(() => {
-    if (taskSeed) setView({ kind: 'plan' });
-  }, [taskSeed]);
-
   // The coordinator's draft lives here so the explorer can add file references to it.
   const [draft, setDraft] = useState('');
   // Quoted lines and large pastes sit in the field as short markers (see draftBlocks.ts).
@@ -266,9 +267,9 @@ export function WorkbenchHome({
         selectedId={null}
         onSelectTask={selectTask}
         seed={taskSeed}
-        onSeedUsed={onTaskSeedUsed}
+        onSeedUsed={clearTaskSeed}
       />
-    ) : (
+    ) : view.kind === 'sessions' ? null : (
       <ChatPane
         wb={wb}
         t={t}
@@ -282,7 +283,6 @@ export function WorkbenchHome({
 
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-      {/* Visually hidden — the tab already names the screen. See ProvidersHome. */}
       <h1 className="sr-only">{t('workbench.title')}</h1>
       <WorkspaceTabScreen>
         <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
@@ -317,7 +317,7 @@ export function WorkbenchHome({
               t={t}
               run={run}
               view={view}
-              onSelectView={setView}
+              onSelectView={selectView}
               collapsed={sidebarCollapsed}
               onToggleCollapsed={toggleSidebar}
             />
@@ -333,9 +333,14 @@ export function WorkbenchHome({
             />
           )}
           <main style={contentStyle}>
+            {sessionsOpened && (
+              <div style={{ ...contentStyle, display: view.kind === 'sessions' ? 'flex' : 'none' }}>
+                <SessionsHome embedded onCreateTask={createTaskFromSession} />
+              </div>
+            )}
             <ChatLinksContext.Provider value={chatLinks}>{content}</ChatLinksContext.Provider>
           </main>
-          {!layout.explorerCollapsed && (
+          {view.kind !== 'sessions' && !layout.explorerCollapsed && (
             <PaneResizeHandle
               side="right"
               width={layout.explorerWidth}
@@ -348,6 +353,7 @@ export function WorkbenchHome({
           <div
             style={{
               ...sideColumnStyle,
+              display: view.kind === 'sessions' ? 'none' : 'flex',
               width: layout.explorerCollapsed ? RAIL_WIDTH : layout.explorerWidth,
               background: token('surface'),
               borderLeft: layout.explorerCollapsed ? 'none' : `1px solid ${token('border')}`,
@@ -429,6 +435,7 @@ function ChatPane({
 }) {
   const [sent, setSent] = useState(0);
   const ready = wb.status === 'ready';
+  const startingConversation = ready && wb.chat.length === 0 && !wb.streaming && wb.pendingWrites.length === 0;
 
   const attachments = useDraftImages(t);
   /** An explorer entry dropped on the composer or the thread becomes an `@folder/path` reference. */
@@ -459,6 +466,7 @@ function ChatPane({
   const board = useStableValue<ProposalBoard>({
     status: wb.status,
     herdrAvailable: wb.herdrAvailable,
+    localWorkers: wb.localWorkers,
     tasks: wb.tasks,
     folders: wb.folders,
   });
@@ -496,6 +504,7 @@ function ChatPane({
   return (
     <section
       aria-label={t('workbench.chat.title')}
+      className={startingConversation ? 'workbench-chat-intro' : undefined}
       style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
     >
       <div style={paneHeaderStyle}>
@@ -541,6 +550,7 @@ function ChatPane({
         empty={
           <ChatEmptyState
             title={t('workbench.chat.emptyTitle')}
+            prominent={startingConversation}
             body={ready ? t('workbench.chat.empty') : t('workbench.chat.notRunning')}
           />
         }

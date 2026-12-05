@@ -33,7 +33,7 @@ import { skillsErrorMessage } from './errors';
 import { AGENT_NAMES } from '../../../shared/aiProviders';
 import type { AgentId } from '../../../shared/aiProviders';
 import { newerSkillSide, skillsLibraryChoices } from '../../../shared/skills';
-import { ScrollTabScreen } from '../../components/TabScreenShell';
+import { PageHeader, ScrollTabScreen } from '../../components/TabScreenShell';
 import {
   buttonAccentChrome,
   buttonGhostChrome,
@@ -173,8 +173,8 @@ export function SkillsHome() {
 
   return (
     <ScrollTabScreen>
-        {/* Visually hidden — the tab already names the screen. See ProvidersHome. */}
-        <h1 className="sr-only">{t('skills.title')}</h1>
+
+        <PageHeader title={t('skills.title')} />
 
         {/* Toolbar: central library path + location toggle + import + rescan. */}
         <section style={toolbarStyle}>

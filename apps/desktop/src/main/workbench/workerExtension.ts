@@ -14,7 +14,7 @@
 // rewrites it on every start. It must stay free of imports outside node built-ins.
 
 import { FOLDERS_FILE_ENV } from './orchestratorExtension';
-import { WRITE_GATE_DIR_ENV, WRITE_GATE_TIMEOUT_MS, WRITE_GATE_TOOLS } from './writeGate';
+import { WORKER_PANE_ENV, WRITE_GATE_DIR_ENV, WRITE_GATE_TIMEOUT_MS, WRITE_GATE_TOOLS } from './writeGate';
 
 export const WORKER_EXTENSION_SOURCE = `// Written by AiOpt. Rewritten on every start; edits are lost.
 import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -84,9 +84,8 @@ async function askUser(tool, target, cwd, signal) {
   try {
     try {
       // herdr names the pane, so AiOpt can tell apart tasks working in the same folder.
-      const pane = /^w[0-9A-Za-z]{1,8}:p[0-9A-Za-z]{1,8}$/.test(process.env.HERDR_PANE_ID || "")
-        ? process.env.HERDR_PANE_ID
-        : undefined;
+      const workerPane = process.env.${WORKER_PANE_ENV} || process.env.HERDR_PANE_ID || "";
+      const pane = /^w[0-9A-Za-z]{1,8}:p[0-9A-Za-z]{1,8}$/.test(workerPane) ? workerPane : undefined;
       writeFileSync(tmp, JSON.stringify({ v: 1, tool, path: target, cwd, pane }), { mode: 0o600 });
       renameSync(tmp, req);
     } catch {

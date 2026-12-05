@@ -585,21 +585,22 @@ export function useComposerBlocks(t: TranslateFn): ComposerBlocks {
 }
 
 /** Centered empty-state copy for a transcript. */
-export function ChatEmptyState({ title, body }: { title?: string; body: string }) {
+export function ChatEmptyState({ title, body, prominent = false }: { title?: string; body: string; prominent?: boolean }) {
   return (
     <div
+      className={prominent ? 'workbench-chat-intro-copy' : undefined}
       style={{
-        margin: 'auto',
+        margin: prominent ? undefined : 'auto',
         maxWidth: 420,
         padding: space.xl,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: space.sm,
+        gap: prominent ? space.md : space.sm,
         textAlign: 'center',
       }}
     >
-      {title && <p style={{ margin: 0, fontSize: fontSize.xl, fontWeight: 600, color: token('text') }}>{title}</p>}
+      {title && <p style={{ margin: 0, fontSize: prominent ? fontSize.pageTitle : fontSize.xl, fontWeight: 650, lineHeight: 1.2, color: token('text') }}>{title}</p>}
       <p style={{ margin: 0, fontSize: fontSize.base, lineHeight: 1.6, color: token('textMuted') }}>{body}</p>
     </div>
   );

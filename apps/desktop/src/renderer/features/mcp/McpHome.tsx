@@ -16,7 +16,7 @@ import { disabledOpacity, elevation, fontSize, radius, space, token } from '../.
 import { DetailDialog } from '../../components/ui/DetailDialog';
 import { hoverBackground } from '../../lib/hover';
 import { useT, type TranslateFn } from '../../i18n';
-import { ScrollTabScreen } from '../../components/TabScreenShell';
+import { PageHeader, ScrollTabScreen } from '../../components/TabScreenShell';
 import { LoadingButton } from '../../components/ui/LoadingButton';
 import { EyeIcon } from '../../components/ui/EyeIcon';
 import {
@@ -135,16 +135,20 @@ export function McpHome() {
 
   return (
     <ScrollTabScreen>
-      <h1 className="sr-only">{t('mcp.title')}</h1>
-      <section style={toolbarStyle}>
-        <p style={{ margin: 0, flex: 1, minWidth: 240, fontSize: fontSize.sm, color: token('textMuted') }}>{t('mcp.intro')}</p>
-        <button type="button" onClick={() => setEditing('new')} disabled={!snap} style={buttonAccentChrome('md')}>
-          {t('mcp.add')}
-        </button>
-        <button type="button" onClick={load} style={buttonGhostChrome('md')}>
-          {t('mcp.refresh')}
-        </button>
-      </section>
+      <PageHeader
+        title={t('mcp.title')}
+        description={t('mcp.intro')}
+        actions={
+          <>
+            <button type="button" onClick={() => setEditing('new')} disabled={!snap} style={buttonAccentChrome('md')}>
+              {t('mcp.add')}
+            </button>
+            <button type="button" onClick={load} style={buttonGhostChrome('md')}>
+              {t('mcp.refresh')}
+            </button>
+          </>
+        }
+      />
 
       {notice && (
         <p role={notice.error ? 'alert' : 'status'} style={{ margin: `0 0 ${space.lg}px`, fontSize: fontSize.sm, color: token(notice.error ? 'danger' : 'textMuted') }}>
@@ -1192,14 +1196,6 @@ const textareaStyle: CSSProperties = {
 };
 
 const hintErrorStyle: CSSProperties = { fontSize: fontSize.xs, color: token('danger') };
-
-const toolbarStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: space.md,
-  flexWrap: 'wrap',
-  margin: `0 0 ${space.xl}px`,
-};
 
 const emptyStyle: CSSProperties = {
   marginTop: space['2xl'],

@@ -7,15 +7,15 @@
 // the picked entry indexes. Session text is rendered as plain text only — never as HTML —
 // since it is arbitrary model output.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { disabledOpacity, fontSize, radius, space, token } from '../../themes/tokens';
 import { hoverBackground } from '../../lib/hover';
 import { useT, type TranslateFn } from '../../i18n';
-import { ScrollTabScreen, tabScreenSectionStyle } from '../../components/TabScreenShell';
+import { PageHeader, ScrollTabScreen, tabScreenSectionStyle } from '../../components/TabScreenShell';
 import { LoadingButton } from '../../components/ui/LoadingButton';
 import { Checkbox } from '../../components/ui/Checkbox';
 import { Select } from '../../components/ui/Select';
-import { buttonGhostChrome, controlInputStyle } from '../../components/ui/controlStyles';
+import { buttonAccentChrome, buttonGhostChrome, controlInputStyle } from '../../components/ui/controlStyles';
 import { SESSION_AGENT_IDS } from '../../../shared/agentSessions';
 import { decodeIpcError } from '../../../shared/ipc-errors';
 import { agentName, sessionMatches, shortDir } from './sessionSearch';
@@ -35,13 +35,16 @@ function fmtDate(ts: number): string {
 }
 
 
-export function SessionsHome({
+export const SessionsHome = memo(function SessionsHome({
+  embedded = false,
   onCreateTask,
 }: {
-  /** Opens the workbench's new-task form with this draft; absent when the workbench is off. */
+  embedded?: boolean;
+  /** Opens the workbench's new-task form with this draft. */
   onCreateTask?: (seed: TaskSeed) => void;
 } = {}) {
   const t = useT();
+  const container = embedded ? 'div' : 'main';
   const [snap, setSnap] = useState<SessionsSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -83,23 +86,23 @@ export function SessionsHome({
 
   if (open) {
     return (
-      <ScrollTabScreen>
+      <ScrollTabScreen as={container}>
         <TranscriptView sessionRef={open} onBack={() => setOpen(null)} onCreateTask={onCreateTask} t={t} />
       </ScrollTabScreen>
     );
   }
 
   return (
-    <ScrollTabScreen>
-      <h1 className="sr-only">{t('sessions.title')}</h1>
-      <section style={{ ...tabScreenSectionStyle, display: 'flex', gap: space.md, alignItems: 'center' }}>
+    <ScrollTabScreen as={container}>
+      <PageHeader title={t(embedded ? 'sessions.agentSessions' : 'sessions.title')} description={t('sessions.intro')} headingLevel={embedded ? 2 : 1} />
+      <section style={{ ...tabScreenSectionStyle, display: 'flex', flexWrap: 'wrap', gap: space.md, alignItems: 'center' }}>
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('sessions.search')}
           aria-label={t('sessions.search')}
-          style={{ ...controlInputStyle, flex: 1 }}
+          style={{ ...controlInputStyle, flex: '1 1 200px', minWidth: 0 }}
         />
         <Select
           value={agentFilter}
@@ -113,9 +116,6 @@ export function SessionsHome({
           {t('sessions.refresh')}
         </LoadingButton>
       </section>
-      <p style={{ margin: `0 0 ${space.lg}px`, fontSize: fontSize.sm, color: token('textMuted') }}>
-        {t('sessions.intro')}
-      </p>
 
       {failed ? (
         <p role="alert" style={{ fontSize: fontSize.md, color: token('danger') }}>{t('sessions.failed')}</p>
@@ -153,7 +153,7 @@ export function SessionsHome({
       )}
     </ScrollTabScreen>
   );
-}
+});
 
 function TranscriptView({
   sessionRef,
@@ -267,8 +267,8 @@ function TranscriptView({
             disabled={!s}
             title={t('sessions.newTaskHint')}
             onClick={() => s && onCreateTask(taskSeedFromSession(s, t('sessions.untitled')))}
-            {...hoverBackground('transparent', token('surfaceHover'))}
-            style={{ ...buttonGhostChrome('md'), opacity: s ? 1 : disabledOpacity }}
+            {...hoverBackground(token('accent'), s ? token('accentHover') : token('accent'))}
+            style={{ ...buttonAccentChrome('md'), opacity: s ? 1 : disabledOpacity }}
           >
             {t('sessions.newTask')}
           </button>
@@ -276,7 +276,7 @@ function TranscriptView({
         <LoadingButton variant="ghost" loading={busy === 'copy'} disabled={!data} onClick={() => run('copy')}>
           {t('sessions.copyResume')}
         </LoadingButton>
-        <LoadingButton variant="accent" loading={busy === 'export'} disabled={!data} onClick={() => run('export')}>
+        <LoadingButton variant={onCreateTask ? "ghost" : "accent"} loading={busy === 'export'} disabled={!data} onClick={() => run('export')}>
           {t('sessions.export')}
         </LoadingButton>
       </section>

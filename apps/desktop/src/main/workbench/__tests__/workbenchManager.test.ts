@@ -298,6 +298,24 @@ const flush = async () => {
   for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0));
 };
 
+it('starts a local Pi task without herdr and stops its process with the Workbench', async () => {
+  const s = setup({ createHerdr: undefined, findBinary: (name) => name === 'herdr' ? null : `/opt/bin/${name}` });
+  await s.wb.start();
+  expect(s.wb.getSnapshot()).toMatchObject({ status: 'ready', herdrAvailable: false, localWorkers: { codexAvailable: true } });
+  await s.wb.addFolder('/work/app');
+  const folderId = s.wb.getSnapshot().folders[0]!.id;
+  const id = s.wb.createTask({ title: 'Local Pi', prompt: 'Inspect the folder', folderId, agent: 'pi' });
+  s.wb.launchTask(id);
+  await flush();
+  expect(s.spawnDetached).not.toHaveBeenCalled();
+  expect(s.spawnPi).toHaveBeenCalledTimes(2);
+  expect(s.pis[1]!.commands).toContainEqual(expect.objectContaining({ type: 'prompt', message: 'Inspect the folder' }));
+  expect(s.wb.getSnapshot().tasks[0]?.status).toBe('working');
+  await s.wb.stop();
+  expect(s.pis[1]!.killed).toBe(true);
+  expect(s.wb.getSnapshot().tasks[0]?.status).toBe('stopped');
+});
+
 function codeOf(fn: () => unknown): string {
   try {
     fn();
