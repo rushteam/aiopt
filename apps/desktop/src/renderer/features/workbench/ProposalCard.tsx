@@ -17,7 +17,7 @@ import { Select } from '../../components/ui/Select';
 import { pendingDependencies, taskAllows, type TaskView, type WorkbenchSnapshot } from '../../../shared/workbench';
 
 /** The part of the snapshot a card reads (kept small so the chat can memoize cards). */
-export type ProposalBoard = Pick<WorkbenchSnapshot, 'status' | 'herdrAvailable' | 'tasks' | 'folders'>;
+export type ProposalBoard = Pick<WorkbenchSnapshot, 'status' | 'herdrAvailable' | 'localWorkers' | 'tasks' | 'folders'>;
 import { StatusLabel } from './TaskStatusLabel';
 import { proposalBlocker } from './proposalBlocker';
 
@@ -46,7 +46,7 @@ export function ProposalCard({
   const conversationId = tasks[0]!.conversationId;
   // Approving needs a running workbench; a folder or dependency can still be pending (the
   // task then waits, approved, and starts once it is ready).
-  const canApprove = wb.status === 'ready' && wb.herdrAvailable;
+  const canApprove = wb.status === 'ready' && (wb.herdrAvailable || !!wb.localWorkers);
   const canRunPlan = canApprove && conversationId !== null && unapproved.length > 0;
 
   return (
@@ -97,7 +97,7 @@ function ProposalRow({
   const canEditFolder = proposed && taskAllows('edit', task.status);
   const waitingOn = blocker === 'dependencies' ? pendingDependencies(task, wb.tasks) : [];
   // Approve is possible whenever the workbench runs; the approved task waits for the rest.
-  const canApprove = proposed && !task.approved && blocker !== 'session';
+  const canApprove = proposed && !task.approved && blocker !== 'session' && blocker !== 'agent';
 
   return (
     <li style={rowStyle}>
@@ -136,6 +136,15 @@ function ProposalRow({
               ...wb.folders.map((f) => ({ value: f.id, label: f.name })),
             ]}
           />
+          {(wb.localWorkers || task.agent === 'codex') && (
+            <Select
+              value={task.agent ?? 'pi'}
+              size="sm"
+              aria-label={t('workbench.agents.label')}
+              onChange={(agent) => void run(() => updateTask({ taskId: task.id, agent: agent === 'codex' ? 'codex' : 'pi' }))}
+              options={[{ value: 'pi', label: 'Pi' }, { value: 'codex', label: 'Codex', disabled: !wb.localWorkers?.codexAvailable }]}
+            />
+          )}
           <span style={{ flex: 1 }} />
           {blocker !== null && (
             <span style={{ fontSize: fontSize.xs, color: token('textMuted'), minWidth: 0, overflowWrap: 'anywhere' }}>

@@ -19,7 +19,7 @@ import { useUsage } from '../../hooks/useUsage';
 import { useProviders } from '../../hooks/useProviders';
 import { clearUsage } from '../../lib/usageStore';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { ScrollTabScreen, tabScreenSectionStyle } from '../../components/TabScreenShell';
+import { PageHeader, ScrollTabScreen, tabScreenSectionStyle } from '../../components/TabScreenShell';
 import { AGENT_SPECS } from '../../../shared/aiProviders';
 import type { UsageBucket, UsageSnapshot } from '../../../shared/usageStats';
 import type { LocalUsageBucket, LocalUsageSnapshot } from '../../../shared/agentSessions';
@@ -147,9 +147,9 @@ export function UsageHome() {
   const [source, setSource] = useState<UsageSource>('proxy');
   return (
     <ScrollTabScreen>
-      {/* Visually hidden — the tab already names the screen. See ProvidersHome. */}
-      <h1 className="sr-only">{t('usage.title')}</h1>
-      <section style={{ ...tabScreenSectionStyle, display: 'flex', alignItems: 'center', gap: space.lg }}>
+
+      <PageHeader title={t('usage.title')} />
+      <section style={{ ...tabScreenSectionStyle, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.lg }}>
         <SourceSwitch value={source} onChange={setSource} t={t} />
         <span style={{ fontSize: fontSize.sm, color: token('textMuted') }}>
           {t(source === 'proxy' ? 'usage.source.proxyHint' : 'usage.source.localHint')}

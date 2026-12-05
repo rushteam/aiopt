@@ -29,6 +29,7 @@ import type { Logger } from '../logger';
 import type { WorkbenchFs } from './workbenchManager';
 
 /** The env var naming the gate directory (set on the herdr server, so every worker sees it). */
+export const WORKER_PANE_ENV = 'AIOPT_WORKER_PANE';
 export const WRITE_GATE_DIR_ENV = 'AIOPT_WB_WRITE_GATE_DIR';
 
 /** How long a worker waits for an answer before it treats the write as refused. */

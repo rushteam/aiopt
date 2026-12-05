@@ -1,13 +1,8 @@
-// AiOpt home — the two halves of the product in one scroll:
-//   · Agents  — each target agent and the provider+model it's bound to.
-//   · Providers — the global pool you enter once and reuse everywhere.
-//
-// State is read from the renderer provider store (mirrored from main); all writes
-// go back through it. Dialogs (add/edit provider, bind agent) are local UI state.
+// Agent bindings, the shared provider pool, and routing groups.
 
 import { useMemo, useState } from 'react';
 import { isCombinedProviderId } from '../../../shared/combinedProvider';
-import { token, fontSize, radius, space } from '../../themes/tokens';
+import { token, controlHeight, fontSize, radius, space } from '../../themes/tokens';
 import { hoverBackground } from '../../lib/hover';
 import { useT, type TranslateFn } from '../../i18n';
 import { useProviders } from '../../hooks/useProviders';
@@ -18,7 +13,7 @@ import { ProviderCard } from './ProviderCard';
 import { BindingPicker } from './BindingPicker';
 import { AgentConfigDialog } from './AgentConfigDialog';
 import { ProviderFormDialog } from './ProviderFormDialog';
-import { ScrollTabScreen, tabScreenIntroStyle, tabScreenSectionStyle } from '../../components/TabScreenShell';
+import { PageHeader, ScrollTabScreen, tabScreenSectionStyle } from '../../components/TabScreenShell';
 import { BindingProfileSwitcher } from './BindingProfileSwitcher';
 import { AgentImportDialog } from './AgentImportDialog';
 import { ProvidersSetupGuide } from './ProvidersSetupGuide';
@@ -31,6 +26,14 @@ import { useRoutingStatus } from '../../hooks/useRoutingStatus';
 import { RecentRoutingDrawer, RoutingGroupLiveStatus } from './RoutingStatusViews';
 import { RoutingFlowPanel } from './RoutingFlowPanel';
 import type { RoutingGroupStatus } from '../../../shared/routingStatus';
+
+const PROVIDER_SECTIONS = [
+  { id: 'agents', label: 'providers.agents.heading' },
+  { id: 'pool', label: 'providers.pool.heading' },
+  { id: 'routing', label: 'providers.routingGroup.heading' },
+] as const;
+
+type ProviderSection = (typeof PROVIDER_SECTIONS)[number]['id'];
 
 type Dialog =
   | { kind: 'none' }
@@ -53,6 +56,7 @@ export function ProvidersHome() {
     proxyEnvNoLoopbackBypass,
     routingGroups = [],
   } = useProviders();
+  const [section, setSection] = useState<ProviderSection>('agents');
   const [dialog, setDialog] = useState<Dialog>({ kind: 'none' });
   const close = () => setDialog({ kind: 'none' });
 
@@ -65,10 +69,6 @@ export function ProvidersHome() {
   // in translationProxy), so it drives the running indicator inside the bar.
   const anyProxied = agents.some((a) => a.proxied);
 
-  // An empty pool is the one state where adding a provider IS the outstanding action —
-  // nothing can be bound until it happens. It's also what keeps the two emphasis rules
-  // from fighting: AgentCard leaves its button a ghost while the pool is empty, so
-  // exactly one filled accent is ever on this screen.
   const realProviders = useMemo(
     () =>
       providers.filter(
@@ -87,41 +87,42 @@ export function ProvidersHome() {
   const [showHiddenAgents, setShowHiddenAgents] = useState(false);
 
   const showSetupGuide = shouldShowProvidersSetupGuide({ poolEmpty });
+  const hasRouting = !poolEmpty || routingGroups.length > 0;
 
   return (
     <>
       <ScrollTabScreen>
-        {/* The tab above already names this screen, and repeating it ~60px lower said the
-            word twice and spent 47px of vertical space to do it. The h1 stays in the DOM
-            but visually hidden: it is the document's only top-level heading, so removing
-            it outright would leave the page a set of h2s with nothing above them, and a
-            screen reader announcing the region would lose the screen's name. */}
-        <h1 className="sr-only">{t('providers.title')}</h1>
-        {/* Page-level: intro + binding profile (not tied to the Agent section below). */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'flex-start',
-            justifyContent: 'space-between',
-            gap: space.lg,
-            marginBottom: space['2xl'],
-            flexWrap: 'wrap',
-          }}
-        >
-          <p
-            style={{
-              ...tabScreenIntroStyle,
-              margin: 0,
-              flex: '1 1 240px',
-              minWidth: 0,
-              color: token('textMuted'),
-              fontSize: fontSize.md,
-            }}
-          >
-            {t('providers.subtitle')}
-          </p>
-          <BindingProfileSwitcher />
-        </div>
+        <PageHeader
+          title={t('providers.title')}
+          description={t('providers.subtitle')}
+          actions={poolEmpty || section === 'agents' ? <BindingProfileSwitcher /> : undefined}
+        />
+
+        {!poolEmpty && (
+          <div role="group" aria-label={t('providers.title')} style={sectionPickerStyle}>
+            {PROVIDER_SECTIONS.map(({ id, label }) => {
+              const active = section === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSection(id)}
+                  {...hoverBackground(active ? token('bg') : 'transparent', token('surfaceHover'))}
+                  style={{
+                    ...sectionButtonStyle,
+                    borderColor: active ? token('border') : 'transparent',
+                    background: active ? token('bg') : 'transparent',
+                    color: token(active ? 'text' : 'textMuted'),
+                    fontWeight: active ? 650 : 500,
+                  }}
+                >
+                  {t(label)}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {showSetupGuide && (
           <ProvidersSetupGuide
@@ -149,103 +150,105 @@ export function ProvidersHome() {
           </section>
         )}
 
-        <section style={tabScreenSectionStyle}>
-          <h2 style={sectionHeadingStyle}>{t('providers.agents.heading')}</h2>
-          <ProxyControlBar proxyPort={proxyPort} anyProxied={anyProxied} />
-          {/* Diagnostic only: AiOpt never changes the firewall itself. */}
-          {loopbackBlocked && (
-            <p
-              role="alert"
-              style={{
-                margin: '0 0 12px',
-                padding: '8px 12px',
-                fontSize: fontSize.sm,
-                color: token('danger'),
-                border: `1px solid ${token('danger')}`,
-                borderRadius: radius.md,
-              }}
-            >
-              {t('providers.proxy.loopbackBlocked')}
-            </p>
-          )}
-          {/* Diagnostic only: AiOpt never edits the user's environment. */}
-          {proxyEnvNoLoopbackBypass && anyProxied && (
-            <p
-              role="status"
-              style={{
-                margin: '0 0 12px',
-                padding: '8px 12px',
-                fontSize: fontSize.sm,
-                color: token('textMuted'),
-                border: `1px solid ${token('border')}`,
-                borderRadius: radius.md,
-              }}
-            >
-              {t('providers.proxy.proxyEnvNoLoopback')}
-            </p>
-          )}
-          {poolEmpty && installedAgents.length === 0 && (
-            <p style={{ margin: '0 0 12px', fontSize: fontSize.sm, color: token('textMuted') }}>
-              {t('providers.agents.waitingForProvider')}
-            </p>
-          )}
-          {installedAgents.length === 0 && !poolEmpty && (
-            <p style={{ margin: '0 0 12px', fontSize: fontSize.sm, color: token('textMuted') }}>
-              {t('providers.agents.emptyInstalled')}
-            </p>
-          )}
-          <div style={gridStyle}>
-            {installedAgents.map((agent) => (
-              <AgentCard
-                key={agent.id}
-                agent={agent}
-                providers={providers}
-                onChange={() => setDialog({ kind: 'bind', agent })}
-                onViewConfig={() => setDialog({ kind: 'config', agent })}
-              />
-            ))}
-          </div>
-          {hiddenAgents.length > 0 && (
-            <div style={{ marginTop: 12 }}>
-              <button
-                type="button"
-                onClick={() => setShowHiddenAgents((v) => !v)}
-                {...hoverBackground('transparent', token('surfaceHover'))}
+        {(poolEmpty || section === 'agents') && (
+          <section style={tabScreenSectionStyle}>
+            <h2 className={poolEmpty ? undefined : 'sr-only'} style={sectionHeadingStyle}>{t('providers.agents.heading')}</h2>
+            <ProxyControlBar proxyPort={proxyPort} anyProxied={anyProxied} />
+            {/* Diagnostic only: AiOpt never changes the firewall itself. */}
+            {loopbackBlocked && (
+              <p
+                role="alert"
                 style={{
-                  padding: '4px 10px',
-                  borderRadius: radius.sm,
-                  border: `1px solid ${token('borderStrong')}`,
-                  background: 'transparent',
-                  color: token('textMuted'),
-                  cursor: 'pointer',
+                  margin: '0 0 12px',
+                  padding: '8px 12px',
                   fontSize: fontSize.sm,
+                  color: token('danger'),
+                  border: `1px solid ${token('danger')}`,
+                  borderRadius: radius.md,
                 }}
               >
-                {showHiddenAgents
-                  ? t('providers.agents.hideNotDetected')
-                  : t('providers.agents.showNotDetected').replace(
-                      '{{count}}',
-                      String(hiddenAgents.length),
-                    )}
-              </button>
-              {showHiddenAgents && (
-                <div style={{ ...gridStyle, marginTop: 12, opacity: 0.92 }}>
-                  {hiddenAgents.map((agent) => (
-                    <AgentCard
-                      key={agent.id}
-                      agent={agent}
-                      providers={providers}
-                      onChange={() => setDialog({ kind: 'bind', agent })}
-                      onViewConfig={() => setDialog({ kind: 'config', agent })}
-                    />
-                  ))}
-                </div>
-              )}
+                {t('providers.proxy.loopbackBlocked')}
+              </p>
+            )}
+            {/* Diagnostic only: AiOpt never edits the user's environment. */}
+            {proxyEnvNoLoopbackBypass && anyProxied && (
+              <p
+                role="status"
+                style={{
+                  margin: '0 0 12px',
+                  padding: '8px 12px',
+                  fontSize: fontSize.sm,
+                  color: token('textMuted'),
+                  border: `1px solid ${token('border')}`,
+                  borderRadius: radius.md,
+                }}
+              >
+                {t('providers.proxy.proxyEnvNoLoopback')}
+              </p>
+            )}
+            {poolEmpty && installedAgents.length === 0 && (
+              <p style={{ margin: '0 0 12px', fontSize: fontSize.sm, color: token('textMuted') }}>
+                {t('providers.agents.waitingForProvider')}
+              </p>
+            )}
+            {installedAgents.length === 0 && !poolEmpty && (
+              <p style={{ margin: '0 0 12px', fontSize: fontSize.sm, color: token('textMuted') }}>
+                {t('providers.agents.emptyInstalled')}
+              </p>
+            )}
+            <div style={gridStyle}>
+              {installedAgents.map((agent) => (
+                <AgentCard
+                  key={agent.id}
+                  agent={agent}
+                  providers={providers}
+                  onChange={() => setDialog({ kind: 'bind', agent })}
+                  onViewConfig={() => setDialog({ kind: 'config', agent })}
+                />
+              ))}
             </div>
-          )}
-        </section>
+            {hiddenAgents.length > 0 && (
+              <div style={{ marginTop: 12 }}>
+                <button
+                  type="button"
+                  onClick={() => setShowHiddenAgents((v) => !v)}
+                  {...hoverBackground('transparent', token('surfaceHover'))}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: radius.sm,
+                    border: `1px solid ${token('borderStrong')}`,
+                    background: 'transparent',
+                    color: token('textMuted'),
+                    cursor: 'pointer',
+                    fontSize: fontSize.sm,
+                  }}
+                >
+                  {showHiddenAgents
+                    ? t('providers.agents.hideNotDetected')
+                    : t('providers.agents.showNotDetected').replace(
+                        '{{count}}',
+                        String(hiddenAgents.length),
+                      )}
+                </button>
+                {showHiddenAgents && (
+                  <div style={{ ...gridStyle, marginTop: 12, opacity: 0.92 }}>
+                    {hiddenAgents.map((agent) => (
+                      <AgentCard
+                        key={agent.id}
+                        agent={agent}
+                        providers={providers}
+                        onChange={() => setDialog({ kind: 'bind', agent })}
+                        onViewConfig={() => setDialog({ kind: 'config', agent })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
-        {!poolEmpty && (
+        {!poolEmpty && section === 'pool' && (
           <section>
             <PoolSection
               t={t}
@@ -259,7 +262,7 @@ export function ProvidersHome() {
           </section>
         )}
 
-        {(!poolEmpty || routingGroups.length > 0) && (
+        {hasRouting && (section === 'routing' || poolEmpty) && (
           <section style={{ ...tabScreenSectionStyle, marginTop: space['2xl'] }}>
             <RoutingGroupsSection
               t={t}
@@ -307,10 +310,6 @@ export function ProvidersHome() {
   );
 }
 
-// 18px, not the 16px it was. A section heading has to outrank the card titles beneath it,
-// and at 16px against a bold 15px card name the ratio was 1.07x — below any usable step,
-// while the eight bold card titles out-shouted the one heading by sheer repetition. 18px
-// against 15px is 1.20x, and the explicit 600 keeps it ahead of `<strong>` card names.
 function RoutingRecentDialog({
   groups,
   providers,
@@ -356,7 +355,7 @@ function RoutingGroupsSection({
   const status = useRoutingStatus();
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: space.lg, marginBottom: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.lg, marginBottom: space.lg }}>
         <h2 style={{ ...sectionHeadingStyle, margin: 0 }}>{t('providers.routingGroup.heading')}</h2>
         {canAdd && (
           <button
@@ -501,17 +500,15 @@ function PoolSection({
 }) {
   return (
     <>
-      <div style={{ display: 'flex', alignItems: 'center', gap: space.lg, marginBottom: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.lg, marginBottom: space.lg }}>
         <h2 style={{ ...sectionHeadingStyle, margin: 0 }}>{t('providers.pool.heading')}</h2>
         {!hideHeaderActions && (
           <>
             <button
               type="button"
               onClick={onAdd}
-              {...(poolEmpty
-                ? hoverBackground(token('accent'), token('accentHover'))
-                : hoverBackground('transparent', token('surfaceHover')))}
-              style={poolEmpty ? addPrimaryStyle : addGhostStyle}
+              {...hoverBackground(token('accent'), token('accentHover'))}
+              style={addPrimaryStyle}
             >
               {t('providers.addProvider')}
             </button>
@@ -543,6 +540,25 @@ function PoolSection({
   );
 }
 
+const sectionPickerStyle = {
+  display: 'inline-flex',
+  flexWrap: 'wrap',
+  gap: space.xs,
+  padding: space.xs,
+  marginBottom: space['2xl'],
+  borderRadius: radius.lg,
+  background: token('surface'),
+} as const;
+
+const sectionButtonStyle = {
+  minHeight: controlHeight.md,
+  padding: `0 ${space.lg}px`,
+  border: '1px solid transparent',
+  borderRadius: radius.sm,
+  cursor: 'pointer',
+  fontSize: fontSize.base,
+} as const;
+
 const sectionHeadingStyle = {
   margin: '0 0 12px',
   fontSize: fontSize['2xl'],
@@ -551,7 +567,7 @@ const sectionHeadingStyle = {
 
 const gridStyle = {
   display: 'grid',
-  gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+  gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 240px), 1fr))',
   gap: space.lg,
 } as const;
 

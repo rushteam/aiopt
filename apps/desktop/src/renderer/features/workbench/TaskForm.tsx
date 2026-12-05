@@ -7,10 +7,11 @@ import { hoverBackground } from '../../lib/hover';
 import type { TranslateFn } from '../../i18n';
 import { CheckboxField } from '../../components/ui/Checkbox';
 import { Select } from '../../components/ui/Select';
-import { WORKBENCH_LIMITS, type FolderView, type WorkbenchSkillView } from '../../../shared/workbench';
+import { WORKBENCH_LIMITS, type FolderView, type WorkbenchAgent, type WorkbenchSkillView } from '../../../shared/workbench';
 import { useMentionPicker, useMentionSource } from './mentionPicker';
 
 export interface Draft {
+  agent?: WorkbenchAgent;
   title: string;
   prompt: string;
   folderId: string | null;
@@ -26,6 +27,8 @@ export function TaskForm({
   initial,
   submitLabel,
   lockPlace = false,
+  lockAgent = false,
+  codexAvailable = false,
   dependencyChoices,
   onSubmit,
   onCancel,
@@ -38,6 +41,8 @@ export function TaskForm({
   submitLabel: string;
   /** The task already has a worktree, so where it runs can't change. */
   lockPlace?: boolean;
+  lockAgent?: boolean;
+  codexAvailable?: boolean;
   /** Other tasks of the same plan this one may wait on (main rejects a cycle). */
   dependencyChoices?: readonly { id: string; title: string }[];
   onSubmit: (draft: Draft) => Promise<void>;
@@ -48,7 +53,7 @@ export function TaskForm({
   const promptRef = useRef<HTMLTextAreaElement>(null);
   // `@` in the prompt picks a session; its excerpt is attached when the worker starts.
   const picker = useMentionPicker({
-    mentions: useMentionSource(t, [], [], { skills }),
+    mentions: useMentionSource(t, [], [], { skills: draft.agent === 'codex' ? [] : skills }),
     draft: draft.prompt,
     setDraft: (prompt) => setDraft((d) => ({ ...d, prompt })),
     maxLength: WORKBENCH_LIMITS.taskPrompt,
@@ -66,6 +71,20 @@ export function TaskForm({
       }}
       style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: space.md }}
     >
+      <label style={fieldStyle}>
+        <span style={labelStyle}>{t('workbench.agents.label')}</span>
+        <Select
+          aria-label={t('workbench.agents.label')}
+          value={draft.agent ?? 'pi'}
+          disabled={lockAgent}
+          onChange={(agent) => setDraft((current) => ({ ...current, agent: agent === 'codex' ? 'codex' : 'pi' }))}
+          options={[
+            { value: 'pi', label: 'Pi' },
+            { value: 'codex', label: 'Codex', disabled: !codexAvailable },
+          ]}
+        />
+        {draft.agent === 'codex' && <span style={{ fontSize: fontSize.xs, color: token('textMuted') }}>{t('workbench.agents.codexHint')}</span>}
+      </label>
       <label style={fieldStyle}>
         <span style={labelStyle}>{t('workbench.tasks.titleLabel')}</span>
         <input

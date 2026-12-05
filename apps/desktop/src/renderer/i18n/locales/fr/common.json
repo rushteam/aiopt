@@ -7,6 +7,7 @@
     "home": "Accueil"
   },
   "titleBar": {
+    "navigation": "Navigation principale",
     "menu": "Menu",
     "menuItems": {
       "settings": "Réglages",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "Sessions d’Agent",
     "title": "Sessions",
     "search": "Rechercher des sessions",
     "agentFilter": "Filtrer par agent",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "Les agents ne s'exécutent que dans ces dossiers ; le coordinateur peut seulement les lire."
     },
+    "agents": {
+      "label": "Agent de la tâche",
+      "defaultLabel": "Agent par défaut des tâches",
+      "startHint": "Démarre le coordinateur Pi. Chaque tâche peut utiliser Pi ou la CLI locale de Codex.",
+      "codexHint": "Codex utilise sa configuration CLI et le bac à sable du dossier de travail. Les demandes de privilèges supplémentaires sont refusées.",
+      "codexUnavailable": "La CLI Codex est indisponible. Installez-la localement puis redémarrez l’Atelier."
+    },
     "writeGate": {
       "title": "Écrire hors des dossiers de l’atelier",
       "writeMessage": "La tâche « {{task}} » veut écrire un fichier hors des dossiers de l’atelier :",
@@ -912,6 +921,7 @@
       "title": "Tâches proposées",
       "hint": "Choisissez un dossier pour chaque tâche, puis approuvez-la. Rien ne s’exécute avant votre accord.",
       "blocked": {
+        "agent": "Codex nécessite l’Atelier local et la CLI Codex installée.",
         "session": "Démarrez d’abord l’atelier.",
         "folder": "Choisissez d’abord un dossier.",
         "limit": "Trop de tâches sont en cours."
@@ -1207,7 +1217,7 @@
       "failed": "Échec"
     },
     "failure": {
-      "herdr_error": "herdr n'a pas pu démarrer l'agent.",
+      "herdr_error": "Impossible de démarrer l’Agent de la tâche. Vérifiez la configuration de la CLI et le dossier de la tâche.",
       "folder_missing": "Le dossier n'existe plus.",
       "agent_lost": "Le volet de l'agent s'est fermé."
     },

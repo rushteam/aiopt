@@ -43,8 +43,7 @@ export function AgentCard({
     ? providers.find((p) => p.id === agent.binding?.providerId)
     : undefined;
 
-  // Is binding this agent the outstanding action? Only when there is something to bind TO.
-  const primary = !agent.binding && providers.length > 0;
+  const canConfigure = !agent.binding && providers.length > 0;
 
   async function onCopyProxyConfig(): Promise<void> {
     const ok = await copyProxyConfig(agent.id);
@@ -56,7 +55,7 @@ export function AgentCard({
 
   return (
     <div style={cardStyle}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: space.md }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.md }}>
         <strong style={{ fontSize: fontSize.lg }}>{agent.name}</strong>
         {/* Only the EXCEPTION gets a badge. Installed is the normal case — on a typical
             machine it was 7 of 8 cards, so badging it spent the row's attention on the
@@ -87,26 +86,14 @@ export function AgentCard({
       {/* Wraps rather than compressing: with the proxy action present, three labels
           exceed the card's inner width in EVERY locale (German is ~1.8x it), and a
           flex row without this squeezes them until the text breaks mid-word. */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: space.md }}>
-        {/* The binding action is the only thing on this screen a user comes here to DO, so
-            on an unconfigured agent it wears accent — and only there. It is deliberately
-            self-extinguishing: configure the agent and the button drops back to a ghost,
-            so the accent left on screen always counts what is still outstanding rather
-            than decorating all eight cards forever.
-
-            It stays a ghost while the pool is empty, even though nothing is bound: the
-            picker would open onto "add a provider first", and pointing the eye's one
-            emphasis at a dead end is worse than leaving the card quiet. In that state the
-            pool's own Add button holds the accent instead. */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: space.sm, marginTop: 'auto', paddingTop: space.md }}>
         <button
           type="button"
           onClick={onChange}
-          {...(primary
-            ? hoverBackground(token('accent'), token('accentHover'))
-            : hoverBackground('transparent', token('surfaceHover')))}
-          style={primary ? primaryActionStyle : actionStyle}
+          {...hoverBackground(canConfigure ? token('surface') : 'transparent', token('surfaceHover'))}
+          style={canConfigure ? configureActionStyle : actionStyle}
         >
-          {primary ? t('providers.agent.configure') : t('providers.agent.change')}
+          {canConfigure ? t('providers.agent.configure') : t('providers.agent.change')}
         </button>
         <button
           type="button"
@@ -149,16 +136,16 @@ const cardStyle = {
   display: 'flex',
   flexDirection: 'column',
   gap: space.sm,
-  padding: 14,
-  borderRadius: radius.lg,
+  padding: space.xl,
+  borderRadius: radius.xl,
   border: `1px solid ${token('border')}`,
-  background: token('surface'),
+  background: token('bg'),
 } as const;
 
 const metaStyle = { margin: 0, fontSize: fontSize.base, color: token('textMuted') } as const;
 
 // The bound provider+model — the card's primary content, so full `text` weight.
-const boundStyle = { margin: 0, fontSize: fontSize.base, color: token('text') } as const;
+const boundStyle = { margin: 0, fontSize: fontSize.base, color: token('text'), overflowWrap: 'anywhere' } as const;
 
 // Shown ONLY when an agent isn't detected. A pill like ProviderCard's format badge so the
 // two cards speak one status language, but `textMuted` on a plain ground: it flags
@@ -172,20 +159,6 @@ const notInstalledBadgeStyle = {
   whiteSpace: 'nowrap',
 } as const;
 
-// The card's primary action: filled accent, so it reads as "do this" at a glance rather
-// than as the first of three equal ghosts. Same metrics as `actionStyle` so promoting a
-// button never changes the row's height or reflows the wrap.
-const primaryActionStyle = {
-  padding: '5px 12px',
-  borderRadius: radius.sm,
-  border: `1px solid ${token('accent')}`,
-  background: token('accent'),
-  color: token('accentText'),
-  cursor: 'pointer',
-  fontSize: fontSize.base,
-  whiteSpace: 'nowrap',
-} as const;
-
 const actionStyle = {
   padding: '5px 12px',
   borderRadius: radius.sm,
@@ -194,7 +167,12 @@ const actionStyle = {
   color: token('text'),
   cursor: 'pointer',
   fontSize: fontSize.base,
-  // Keep each label on one line: wrapping moves a whole button to the next row,
-  // which is the intent — a button that breaks its own text mid-word is not.
-  whiteSpace: 'nowrap',
+  maxWidth: '100%',
+} as const;
+
+const configureActionStyle = {
+  ...actionStyle,
+  background: token('surface'),
+  color: token('accent'),
+  fontWeight: 600,
 } as const;

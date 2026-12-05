@@ -4,13 +4,14 @@ import { layoutTaskDag } from '../../../shared/taskDagLayout';
 import { foldSearchText, searchExcerpt, searchQueryTerms, type TaskView } from '../../../shared/workbench';
 
 /**
- * What the content area shows: the coordinator chat, the plan graph, the task timeline, one
+ * What the content area shows: the coordinator chat, local Agent sessions, the plan graph, the task timeline, one
  * task (all sidebar tabs), a read-only preview of a file (picked in the explorer, or opened
  * from a chat reference with the lines it names), or a temporary view of a code block a chat
  * message holds without a source (its text stays in memory, never persisted).
  */
 export type WorkbenchView =
   | { kind: 'chat' }
+  | { kind: 'sessions' }
   | { kind: 'plan' }
   | { kind: 'timeline' }
   | { kind: 'task'; id: string }

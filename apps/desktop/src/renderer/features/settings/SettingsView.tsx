@@ -1,17 +1,6 @@
-// Settings shell — a left-hand section nav plus the active section's panel.
-//
-// Sections are registered in one array so later stages (account, shortcuts,
-// updates) add an entry without touching the layout. The active section can be
-// driven externally (e.g. the native menu's "About" command opens this view on
-// the About section).
-//
-// Unlike the three peer tabs (Providers / Skills / Usage), Settings is an
-// overlay opened from the hamburger menu — it covers the active tab rather than
-// being one. So it carries a close affordance (the tabs don't need one: you
-// leave a tab by selecting another). The `×` sits top-right, the conventional
-// "dismiss this overlay" position, and returns you to whatever tab was open.
+// Settings section navigation and the active panel.
 
-import { useState, type ComponentType } from 'react';
+import type { ComponentType } from 'react';
 import { token, fontSize, radius, space } from '../../themes/tokens';
 import { hoverBackground } from '../../lib/hover';
 import { useT } from '../../i18n';
@@ -44,14 +33,15 @@ const SECTIONS = [
 const DEFAULT_SECTION = SECTIONS[0];
 
 export function SettingsView({
-  initialSection = 'general',
+  active,
+  onSelect,
   onClose,
 }: {
-  initialSection?: SettingsSectionId;
+  active: SettingsSectionId;
+  onSelect: (section: SettingsSectionId) => void;
   onClose: () => void;
 }) {
   const t = useT();
-  const [active, setActive] = useState<SettingsSectionId>(initialSection);
   const ActivePanel = (SECTIONS.find((s) => s.id === active) ?? DEFAULT_SECTION).Component;
 
   return (
@@ -59,7 +49,8 @@ export function SettingsView({
       style={{
         position: 'relative',
         display: 'grid',
-        gridTemplateColumns: '200px 1fr',
+        gridTemplateColumns: 'clamp(120px, 22vw, 200px) minmax(0, 1fr)',
+        minHeight: 0,
         height: '100%',
         background: token('bg'),
         color: token('text'),
@@ -111,7 +102,8 @@ export function SettingsView({
             <button
               key={section.id}
               type="button"
-              onClick={() => setActive(section.id)}
+              aria-current={selected ? 'page' : undefined}
+              onClick={() => onSelect(section.id)}
               {...hoverBackground(
                 selected ? token('surfaceHover') : 'transparent',
                 token('surfaceHover'),
@@ -133,9 +125,9 @@ export function SettingsView({
           );
         })}
       </nav>
-      <div style={{ padding: space['2xl'], overflowY: 'auto' }}>
+      <main style={{ padding: space['2xl'], overflowY: 'auto', minHeight: 0 }}>
         <ActivePanel />
-      </div>
+      </main>
     </div>
   );
 }

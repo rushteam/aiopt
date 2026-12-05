@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { disabledOpacity, elevation, token, fontSize, radius, space } from '../../themes/tokens';
 import { hoverBackground } from '../../lib/hover';
 import type { TranslateFn } from '../../i18n';
+import { Select } from '../../components/ui/Select';
+import type { WorkbenchAgent } from '../../../shared/workbench';
 import { CheckboxField } from '../../components/ui/Checkbox';
 import { type TaskView, type WorkbenchSnapshot } from '../../../shared/workbench';
-import { installHerdr, updateWorkbenchSettings } from '../../lib/workbenchStore';
+import { updateWorkbenchSettings } from '../../lib/workbenchStore';
 import { formatModelRef } from '../../../shared/modelRef';
 
 type Runner = (action: () => Promise<void>) => Promise<boolean>;
@@ -28,9 +30,7 @@ export function WorkbenchTopBar({
   onToggle: () => void;
 }) {
   const probe = wb.herdrProbe;
-  const showInstall = !probe.remote && !probe.installed && wb.status !== 'error';
-  const tasksBlocked =
-    (wb.status === 'ready' && !wb.herdrAvailable) || (!probe.installed && wb.status === 'stopped');
+  const tasksBlocked = probe.remote && wb.status === 'ready' && !wb.herdrAvailable && !wb.localWorkers;
   const on = wb.status === 'ready' || wb.status === 'starting';
   const toggleDisabled = busy || wb.status === 'starting';
   const toggleLabel = on ? t('workbench.stop') : t('workbench.start');
@@ -40,7 +40,6 @@ export function WorkbenchTopBar({
 
   const needsEnvAttention =
     Boolean(wb.issue) ||
-    showInstall ||
     (tasksBlocked && wb.status !== 'starting') ||
     wb.status === 'error' ||
     wb.folders.length === 0;
@@ -109,6 +108,7 @@ export function WorkbenchTopBar({
     autoLaunchDependents?: boolean;
     herdrSshTarget?: string | null;
     taskSkills?: boolean;
+    defaultAgent?: WorkbenchAgent;
   }): void => {
     setSavingSettings(true);
     void run(() => updateWorkbenchSettings(patch)).finally(() => setSavingSettings(false));
@@ -154,41 +154,23 @@ export function WorkbenchTopBar({
           color: token('textMuted'),
         }}
       >
-        {wb.status === 'stopped' && <p style={{ margin: 0, fontSize: fontSize.sm }}>{t('workbench.subtitle')}</p>}
+        {wb.status === 'stopped' && <p style={{ margin: 0, fontSize: fontSize.sm }}>{t('workbench.agents.startHint')}</p>}
         {wb.issue && <p style={{ margin: 0, color: token('danger') }}>{t(`workbench.issue.${wb.issue}`)}</p>}
-        {(probe.installed || probe.installing || showInstall) && (
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: space.md }}>
-            <span style={{ fontSize: fontSize.sm }}>
-              {probe.remote
-                ? t('workbench.herdr.remote').replace('{{target}}', probe.displayPath ?? '')
-                : probe.installed
-                  ? t('workbench.herdr.local')
-                      .replace('{{version}}', probe.version ?? '—')
-                      .replace('{{path}}', probe.displayPath ?? '')
-                  : t('workbench.herdr.notFound')}
-            </span>
-            {showInstall && (
-              <button
-                type="button"
-                disabled={probe.installing || wb.status === 'starting'}
-                onClick={() => void run(installHerdr)}
-                {...hoverBackground(token('accent'), token('accentHover'))}
-                style={{
-                  all: 'unset',
-                  cursor: probe.installing ? 'default' : 'pointer',
-                  fontSize: fontSize.xs,
-                  fontWeight: 600,
-                  padding: '3px 8px',
-                  borderRadius: radius.sm,
-                  background: token('accent'),
-                  color: token('accentText'),
-                  opacity: probe.installing ? 0.6 : 1,
-                }}
-              >
-                {probe.installing ? t('workbench.herdr.installing') : t('workbench.herdr.install')}
-              </button>
-            )}
-          </div>
+        {probe.remote && (
+          <p style={{ margin: 0 }}>{t('workbench.herdr.remote').replace('{{target}}', probe.displayPath ?? '')}</p>
+        )}
+        {(!probe.remote || wb.localWorkers) && (
+          <label style={{ display: 'flex', flexDirection: 'column', gap: space.xs }}>
+            {t('workbench.agents.defaultLabel')}
+            <Select
+              aria-label={t('workbench.agents.defaultLabel')}
+              value={wb.settings.defaultAgent ?? 'pi'}
+              disabled={savingSettings}
+              options={[{ value: 'pi', label: 'Pi' }, { value: 'codex', label: 'Codex' }]}
+              onChange={(agent) => setSetting({ defaultAgent: agent === 'codex' ? 'codex' : 'pi' })}
+            />
+            {wb.localWorkers?.codexAvailable === false && <span>{t('workbench.agents.codexUnavailable')}</span>}
+          </label>
         )}
         {tasksBlocked && wb.status !== 'starting' && <p style={{ margin: 0 }}>{t('workbench.herdrMissing')}</p>}
         {attachCmd && (
@@ -339,7 +321,7 @@ export function WorkbenchTopBar({
           type="button"
           onClick={onToggle}
           disabled={toggleDisabled}
-          title={on ? t('workbench.stopHint') : t('workbench.startHint')}
+          title={on ? t('workbench.stopHint') : t(probe.remote ? 'workbench.startHint' : 'workbench.agents.startHint')}
           {...(on
             ? hoverBackground('transparent', token('surfaceHover'))
             : hoverBackground(token('accent'), token('accentHover')))}

@@ -1,0 +1,14 @@
+.workbench-chat-intro-copy {
+  margin: auto;
+}
+
+@media (min-height: 560px) {
+  .workbench-chat-intro::after {
+    content: '';
+    flex: 0.85 0 0;
+  }
+
+  .workbench-chat-intro-copy {
+    margin: auto auto 0;
+  }
+}

@@ -27,7 +27,7 @@ import {
   type WorkbenchSnapshot,
 } from '../../../shared/workbench';
 import { HistoryPanel } from './HistoryPanel';
-import { ChatIcon, ChevronIcon, CloseIcon, PanelIcon, PlanIcon, PlusIcon, SearchIcon, TimelineIcon } from './workbenchIcons';
+import { ChatIcon, ChevronIcon, CloseIcon, PanelIcon, PlanIcon, PlusIcon, SearchIcon, SessionsIcon, TimelineIcon } from './workbenchIcons';
 import { IconButton } from './workbenchPanes';
 import { searchConversations, searchTasks, sidebarTaskOrder, viewKey, type WorkbenchView } from './workbenchNav';
 
@@ -251,6 +251,7 @@ export function WorkbenchSidebar({
           style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, minHeight: 0, overflowY: 'auto' }}
         >
           {tab({ kind: 'chat' }, t('workbench.chat.title'), <ChatIcon />)}
+          {tab({ kind: 'sessions' }, t('sessions.agentSessions'), <SessionsIcon />)}
           {tab({ kind: 'plan' }, t('workbench.plan.title'), <PlanIcon />)}
           {tab({ kind: 'timeline' }, t('workbench.timeline.title'), <TimelineIcon />)}
           {ordered.length > 0 && <span aria-hidden style={railDividerStyle} />}
@@ -418,6 +419,14 @@ export function WorkbenchSidebar({
             <ChatIcon />
             <span style={ellipsisStyle}>{t('workbench.chat.title')}</span>
             {wb.streaming && <span aria-hidden style={{ ...dotStyle, background: token('accent') }} />}
+          </>,
+        )}
+        {tab(
+          { kind: 'sessions' },
+          t('sessions.agentSessions'),
+          <>
+            <SessionsIcon />
+            <span style={ellipsisStyle}>{t('sessions.agentSessions')}</span>
           </>,
         )}
         {tab(

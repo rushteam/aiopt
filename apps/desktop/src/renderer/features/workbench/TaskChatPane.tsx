@@ -49,7 +49,7 @@ export function TaskChatPane({
 }) {
   const [draft, setDraft] = useState('');
   // No @task: a worker gets @session excerpts attached, but has no board to resolve @task.
-  const mentions = useMentionSource(t, [], wb.folders, { skills: wb.skills });
+  const mentions = useMentionSource(t, [], wb.folders, { skills: task.agent === 'codex' ? [] : wb.skills });
   const blocks = useComposerBlocks(t);
   const dropEntry = (entry: DraggedEntry): void => {
     const folder = wb.folders.find((f) => f.id === entry.folderId);
@@ -62,7 +62,7 @@ export function TaskChatPane({
   const [view, setView] = useState<ChatView>('chat');
   const live = isLiveTaskStatus(task.status);
   const canMessage = taskAllows('message', task.status);
-  const ready = wb.status === 'ready' && wb.herdrAvailable;
+  const ready = wb.status === 'ready' && (wb.herdrAvailable || !!wb.localWorkers);
 
   // Polled while the worker runs; read once otherwise (a finished task keeps its chat).
   useEffect(() => {

@@ -7,6 +7,7 @@
     "home": "Startseite"
   },
   "titleBar": {
+    "navigation": "Hauptnavigation",
     "menu": "Menü",
     "menuItems": {
       "settings": "Einstellungen",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "Agent-Sitzungen",
     "title": "Sitzungen",
     "search": "Sitzungen durchsuchen",
     "agentFilter": "Nach Agent filtern",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "Agenten laufen nur in diesen Ordnern; der Koordinator kann sie nur lesen."
     },
+    "agents": {
+      "label": "Agent für die Aufgabe",
+      "defaultLabel": "Standard-Agent für Aufgaben",
+      "startHint": "Der Pi-Koordinator wird gestartet. Für jede Aufgabe stehen Pi und die lokale Codex CLI zur Wahl.",
+      "codexHint": "Codex verwendet die CLI-Konfiguration und den Sandbox-Schutz des Arbeitsverzeichnisses. Erweiterte Berechtigungen werden abgelehnt.",
+      "codexUnavailable": "Codex CLI ist nicht verfügbar. Installieren Sie sie lokal und starten Sie die Werkbank neu."
+    },
     "writeGate": {
       "title": "Außerhalb der Werkbank-Ordner schreiben",
       "writeMessage": "Die Aufgabe „{{task}}“ möchte eine Datei außerhalb der Werkbank-Ordner schreiben:",
@@ -912,6 +921,7 @@
       "title": "Vorgeschlagene Aufgaben",
       "hint": "Wählen Sie für jede Aufgabe einen Ordner und geben Sie sie dann frei. Ohne Ihre Freigabe läuft nichts.",
       "blocked": {
+        "agent": "Codex benötigt die lokale Werkbank und eine installierte Codex CLI.",
         "session": "Starten Sie zuerst die Werkbank.",
         "folder": "Wählen Sie zuerst einen Ordner.",
         "limit": "Es laufen zu viele Aufgaben."
@@ -1207,7 +1217,7 @@
       "failed": "Fehlgeschlagen"
     },
     "failure": {
-      "herdr_error": "herdr konnte den Agenten nicht starten.",
+      "herdr_error": "Der Agent konnte nicht starten. Prüfen Sie CLI-Konfiguration und Aufgabenordner.",
       "folder_missing": "Der Ordner existiert nicht mehr.",
       "agent_lost": "Der Bereich des Agenten wurde geschlossen."
     },

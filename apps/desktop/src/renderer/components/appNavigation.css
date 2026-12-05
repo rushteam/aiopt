@@ -1,0 +1,108 @@
+.app-navigation {
+  --nav-width: 172px;
+  --nav-rail-width: 56px;
+  width: var(--nav-width);
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+}
+
+.app-navigation-pages,
+.app-navigation-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--nav-gap);
+  padding: var(--nav-inset) var(--nav-gutter);
+}
+
+.app-navigation-pages {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.app-navigation-footer {
+  flex-shrink: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.app-navigation-item {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: var(--nav-height);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--nav-gap);
+  padding-inline: var(--nav-gutter);
+  border: 1px solid transparent;
+  border-radius: var(--nav-radius);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--nav-font);
+  font-weight: 500;
+  text-align: start;
+  cursor: pointer;
+}
+
+.app-navigation-item svg {
+  flex-shrink: 0;
+}
+
+.app-navigation-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-navigation-item:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.app-navigation-item[aria-current='page'] {
+  border-color: var(--color-border);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.app-navigation-item[aria-current='page'] svg {
+  color: var(--color-accent);
+}
+
+.app-navigation[data-compact] {
+  width: var(--nav-rail-width);
+}
+
+.app-navigation[data-compact] .app-navigation-item {
+  padding-inline: 0;
+  justify-content: center;
+}
+
+.app-navigation[data-compact] .app-navigation-item span {
+  position: absolute;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 860px) {
+  .app-navigation {
+    width: var(--nav-rail-width);
+  }
+
+  .app-navigation-item {
+    padding-inline: 0;
+    justify-content: center;
+  }
+
+  .app-navigation-item span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+}

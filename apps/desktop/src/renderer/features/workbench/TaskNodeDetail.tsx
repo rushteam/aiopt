@@ -65,8 +65,11 @@ export function TaskNodeDetail({
           skills={wb.skills}
           submitLabel={t('workbench.tasks.save')}
           lockPlace={task.worktreeDisplay !== null}
+          lockAgent={task.status !== 'proposed'}
+          codexAvailable={wb.localWorkers?.codexAvailable}
           dependencyChoices={planTasks.filter((x) => x.id !== task.id).map((x) => ({ id: x.id, title: x.title }))}
           initial={{
+            agent: task.agent ?? 'pi',
             title: task.title,
             prompt: task.prompt,
             folderId: task.folderId,
@@ -79,6 +82,7 @@ export function TaskNodeDetail({
             const ok = await run(() =>
               updateTask({
                 taskId: task.id,
+                agent: draft.agent,
                 title: draft.title,
                 prompt: draft.prompt,
                 dependsOn: draft.dependsOn ?? task.dependsOn,
@@ -107,6 +111,7 @@ export function TaskNodeDetail({
           />
         </div>
         <dl style={metaStyle}>
+          <Meta label={t('workbench.agents.label')}>{task.agent === 'codex' ? 'Codex' : 'Pi'}</Meta>
           <Meta label={t('workbench.tasks.folderLabel')}>{folder?.name ?? t('workbench.tasks.noFolder')}</Meta>
           {dependencyTitles.length > 0 && <Meta label={t('workbench.plan.dependsOn')}>{dependencyTitles.join(', ')}</Meta>}
           {task.branch && <Meta label={t('workbench.tasks.branch')}>{task.branch}</Meta>}
@@ -121,7 +126,7 @@ export function TaskNodeDetail({
         )}
         <div style={{ display: 'flex', alignItems: 'center', gap: space.sm, flexWrap: 'wrap' }}>
           {task.status === 'proposed' && !task.approved && (
-            <ActionButton accent disabled={blocker === 'session'} onClick={() => void run(() => approveTasks([task.id]))}>
+            <ActionButton accent disabled={blocker === 'session' || blocker === 'agent'} onClick={() => void run(() => approveTasks([task.id]))}>
               {t('workbench.plan.approve')}
             </ActionButton>
           )}

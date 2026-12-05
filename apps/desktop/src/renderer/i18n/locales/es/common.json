@@ -7,6 +7,7 @@
     "home": "Inicio"
   },
   "titleBar": {
+    "navigation": "Navegación principal",
     "menu": "Menú",
     "menuItems": {
       "settings": "Ajustes",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "Sesiones de Agent",
     "title": "Sesiones",
     "search": "Buscar sesiones",
     "agentFilter": "Filtrar por agente",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "Los agentes solo se ejecutan dentro de estas carpetas; el coordinador solo puede leerlas."
     },
+    "agents": {
+      "label": "Agent de la tarea",
+      "defaultLabel": "Agent predeterminado de las tareas",
+      "startHint": "Inicia el coordinador de Pi. Cada tarea puede usar Pi o la CLI local de Codex.",
+      "codexHint": "Codex usa la configuración de su CLI y el entorno aislado del directorio de trabajo. Se deniegan los permisos elevados.",
+      "codexUnavailable": "La CLI de Codex no está disponible. Instálala localmente y reinicia el Banco de trabajo."
+    },
     "writeGate": {
       "title": "Escribir fuera de las carpetas del banco de trabajo",
       "writeMessage": "La tarea «{{task}}» quiere escribir un archivo fuera de las carpetas del banco de trabajo:",
@@ -912,6 +921,7 @@
       "title": "Tareas propuestas",
       "hint": "Elige una carpeta para cada tarea y luego apruébala. Nada se ejecuta hasta que lo apruebes.",
       "blocked": {
+        "agent": "Codex requiere el Banco de trabajo local y la CLI de Codex instalada.",
         "session": "Inicia primero el banco de trabajo.",
         "folder": "Elige primero una carpeta.",
         "limit": "Hay demasiadas tareas en ejecución."
@@ -1207,7 +1217,7 @@
       "failed": "Fallida"
     },
     "failure": {
-      "herdr_error": "herdr no pudo iniciar el agente.",
+      "herdr_error": "No se pudo iniciar el Agent de la tarea. Revisa la configuración de la CLI y la carpeta de la tarea.",
       "folder_missing": "La carpeta ya no existe.",
       "agent_lost": "Se cerró el panel del agente."
     },

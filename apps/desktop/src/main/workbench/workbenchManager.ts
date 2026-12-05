@@ -3,7 +3,7 @@
 // It owns three things:
 //   - the ORCHESTRATOR: one headless `pi --mode rpc` child the user chats with. Its transcript
 //     is folded from pi's events (piEvents.ts); its `propose_tasks` calls become task cards;
-//   - AiOpt's own herdr session (`herdr --session aiopt server`), where each approved task
+//   - local Pi or Codex child processes, or AiOpt's herdr session over SSH, where each approved task
 //     runs as an interactive pi WORKER in its own workspace (optionally a fresh git worktree),
 //     which the user can attach to from any terminal;
 //   - the task board and the granted folders.
@@ -81,6 +81,8 @@ import {
   type WorkbenchSnapshot,
   type WorkbenchStatus,
   isValidHerdrSshTarget,
+  isWorkbenchAgent,
+  type WorkbenchAgent,
   IMAGE_ONLY_MESSAGE,
   type ChatImage,
 } from '../../shared/workbench';
@@ -104,6 +106,7 @@ import {
   type HerdrClient,
   type HerdrClientOptions,
 } from './herdrCli';
+import { createLocalWorkerBackend, type WorkerBackend } from './localWorkerBackend';
 import { createPiRpcClient, type PiChild, type PiRpcClient } from './piRpc';
 import { createTranscript, type ProposedTask } from './piEvents';
 import {
@@ -133,7 +136,7 @@ import {
   skillCommandLine,
   type SkillLibraryScan,
 } from './workbenchSkills';
-import { GIT_SAFE_ENV, isCommitId, readHeadCommit, readTaskChanges, type GitExec } from './taskChanges';
+import { GIT_SAFE_CONFIG, GIT_SAFE_ENV, isCommitId, readHeadCommit, readTaskChanges, type GitExec } from './taskChanges';
 import {
   herdrExecForTarget,
   herdrSpawnArgv,
@@ -192,7 +195,9 @@ export interface WorkbenchDeps {
   env: Readonly<Record<string, string | undefined>>;
   fs: WorkbenchFs;
   /** Resolve a CLI name to an executable path, or null. */
-  findBinary(name: 'pi' | 'herdr' | 'git', dirs: readonly string[]): string | null;
+  findBinary(name: 'pi' | 'herdr' | 'git' | 'codex', dirs: readonly string[]): string | null;
+  /** Starts a local worker in its own process group. */
+  spawnWorker?: WorkbenchDeps['spawnPi'];
   /** Whether a path is an executable regular file (used to prefer the managed herdr copy). */
   isExecutableFile: (file: string) => boolean;
   resolveModel(): ResolvedWorkbenchModel | null;
@@ -212,7 +217,7 @@ export interface WorkbenchDeps {
   /** A fresh id matching `[a-z0-9]{10}`. */
   randomId(): string;
   logger: Logger;
-  /** Test seam; defaults to the real CLI client over `exec`. */
+  /** Test seam for the legacy herdr transport. Without it, only SSH uses herdr. */
   createHerdr?: (opts: HerdrClientOptions) => HerdrClient;
   /**
    * Read an agent session for an @session mention (the read-only session store). Absent:
@@ -232,6 +237,7 @@ export interface WorkbenchDeps {
 }
 
 export interface TaskDraft {
+  agent?: WorkbenchAgent;
   title: string;
   prompt: string;
   folderId?: string | null;
@@ -377,6 +383,7 @@ interface TaskRecord {
   prompt: string;
   status: TaskStatus;
   origin: TaskOrigin;
+  agent: WorkbenchAgent;
   folderId: string | null;
   isolated: boolean;
   branch: string | null;
@@ -414,6 +421,7 @@ interface TasksDoc {
     title: string;
     status: TaskStatus;
     origin: TaskOrigin;
+    agent?: WorkbenchAgent;
     folderId: string | null;
     /** The folder's name, for the coordinator. */
     folder: string | null;
@@ -508,7 +516,11 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   let issue: WorkbenchIssue | null = null;
   let model: WorkbenchModel | null = null;
   let rpc: PiRpcClient | null = null;
-  let herdr: HerdrClient | null = null;
+  let workerBackend: WorkerBackend | null = null;
+  let localWorkers: ReturnType<typeof createLocalWorkerBackend> | null = null;
+  let codexBinary = deps.findBinary('codex', candidateBinDirs(deps.env.PATH, deps.homeDir));
+  /** The active worker transport; preference changes take effect on the next start. */
+  let remoteWorkers = false;
   let herdrBinary: string | null = null;
   let gitBinary: string | null = null;
   let cliEnv: Record<string, string> = {};
@@ -711,7 +723,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     return id ? (folders.find((f) => f.id === id) ?? null) : null;
   }
 
-  /** Worker flags with the write gate and the Skills library loaded (local herdr only). */
+  /** Pi worker flags with the write gate and the Skills library loaded for local tasks. */
   function workerArgs(taskId: string): string[] {
     return [
       ...WORKER_PI_ARGS,
@@ -759,7 +771,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       if (!isLiveTaskStatus(t.status)) continue;
       // A task whose pane we know is not the one asking from another pane.
       const known = paneOfTask.get(t.id);
-      if (pane && known && known !== pane) continue;
+      if (t.agent !== 'pi' || (pane && known !== pane) || (localWorkers && !pane)) continue;
       const dir = t.worktreePath ?? folderById(t.folderId)?.path ?? null;
       if (dir && deps.fs.realpath(dir) === want) hits.push(t);
     }
@@ -826,6 +838,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
           status: isLiveTaskStatus(r.status) ? 'stopped' : r.status,
           origin: TASK_ORIGINS.includes(r.origin as TaskOrigin) ? (r.origin as TaskOrigin) : 'user',
           folderId,
+          agent: isWorkbenchAgent(r.agent) ? r.agent : 'pi',
           isolated: r.isolated === true,
           branch: isValidWorkbenchBranch(r.branch) ? r.branch : null,
           agentName: null,
@@ -867,6 +880,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
         title: t.title,
         status: t.status,
         origin: t.origin,
+        ...(t.agent === 'codex' ? { agent: t.agent } : {}),
         folderId: t.folderId,
         folder: folderById(t.folderId)?.name ?? null,
         isolated: t.isolated,
@@ -991,6 +1005,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   function settingsFrom(doc: Record<string, unknown>): WorkbenchSettings {
     // Validated on load; anything else falls back to the default.
     return {
+      ...(doc.defaultAgent === 'codex' ? { defaultAgent: 'codex' as const } : {}),
       autoRun: typeof doc.autoRun === 'boolean' ? doc.autoRun : DEFAULT_WORKBENCH_SETTINGS.autoRun,
       notifyCoordinator:
         typeof doc.notifyCoordinator === 'boolean' ? doc.notifyCoordinator : DEFAULT_WORKBENCH_SETTINGS.notifyCoordinator,
@@ -1015,6 +1030,11 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       if (value === undefined) continue;
       if (value === DEFAULT_WORKBENCH_SETTINGS[key]) delete next[key];
       else next[key] = value;
+    }
+    if (patch.defaultAgent !== undefined) {
+      if (!isWorkbenchAgent(patch.defaultAgent)) throwIpcError('INVALID_PARAMS', 'invalid worker agent');
+      if (patch.defaultAgent === 'pi') delete next.defaultAgent;
+      else next.defaultAgent = patch.defaultAgent;
     }
     if (patch.herdrSshTarget !== undefined) {
       const value = patch.herdrSshTarget;
@@ -1233,6 +1253,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       prompt: t.prompt,
       status: t.status,
       origin: t.origin,
+      ...(t.agent === 'codex' ? { agent: t.agent } : {}),
       folderId: t.folderId,
       isolated: t.isolated,
       branch: t.branch,
@@ -1278,7 +1299,10 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       tasks: [...tasks.values()].map(taskView),
       folders: folders.map(folderView),
       herdrSession: WORKBENCH_HERDR_SESSION,
-      herdrAvailable: herdr !== null,
+      herdrAvailable: workerBackend !== null && localWorkers === null,
+      ...(localWorkers || (status === 'stopped' && deps.platform !== 'win32' && !herdrSshTarget() && !deps.createHerdr)
+        ? { localWorkers: { codexAvailable: codexBinary !== null } }
+        : {}),
       herdrProbe: buildHerdrProbeView(),
       conversations: conversations.map(conversationView),
       timelineRevision: timeline.revision(),
@@ -1437,8 +1461,11 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     }
     model = resolved.view;
     const sshTarget = herdrSshTarget();
-    const resolvedHerdr = resolveHerdrLocal();
+    const useLocalWorkers = !sshTarget && !deps.createHerdr;
+    const resolvedHerdr = useLocalWorkers ? { binary: null } : resolveHerdrLocal();
     herdrBinary = sshTarget ? (resolvedHerdr.binary ?? 'herdr') : resolvedHerdr.binary;
+    if (useLocalWorkers) codexBinary = deps.findBinary('codex', dirs);
+    remoteWorkers = Boolean(sshTarget);
     gitBinary = deps.findBinary('git', dirs);
 
     // pi is a node script (`#!/usr/bin/env node`): its own dir goes first so the node it was
@@ -1491,7 +1518,24 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       await resumeLatest(client);
       if (seq !== startSeq) return;
 
-      if (sshTarget || herdrBinary) {
+      if (useLocalWorkers) {
+        const codexEnv = { ...cliEnv };
+        delete codexEnv.SSH_AUTH_SOCK;
+        if (typeof deps.env.CODEX_HOME === 'string' && path.isAbsolute(deps.env.CODEX_HOME)) codexEnv.CODEX_HOME = deps.env.CODEX_HOME;
+        for (const key of ['PI_CODING_AGENT_DIR', 'PI_OFFLINE', 'PI_SKIP_VERSION_CHECK', 'PI_TELEMETRY']) delete codexEnv[key];
+        localWorkers = createLocalWorkerBackend({
+          pi: piBinary,
+          codex: codexBinary,
+          git: gitBinary,
+          worktrees: path.join(deps.dataDir, 'worktrees'),
+          piEnv: { ...agentEnv, [FOLDERS_FILE_ENV]: foldersFile, [WRITE_GATE_DIR_ENV]: writeGateDir },
+          codexEnv,
+          spawn: deps.spawnWorker ?? deps.spawnPi,
+          exec: deps.exec,
+          mkdirp: deps.fs.mkdirp,
+        });
+        workerBackend = localWorkers;
+      } else if (sshTarget || herdrBinary) {
         const binary = herdrBinary ?? 'herdr';
         const execBase = (file: string, args: readonly string[], timeoutMs: number) =>
           deps.exec(file, args, timeoutMs, cliEnv);
@@ -1511,40 +1555,41 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
           // The pi integration lets herdr see each worker's state; it installs into the
           // workbench's own pi agent dir (created above), not the user's.
           await hc.installPiIntegration();
-          herdr = hc;
-          writeGate = sshTarget
-            ? null
-            : createWriteGate({
-                fs: deps.fs,
-                dir: writeGateDir,
-                now: deps.now,
-                taskFor: liveTaskIn,
-                onChange: () => deps.onChange(),
-                onRequest: deps.onWriteRequest,
-                logger: log,
-              });
-          if (writeGate) refreshSkills(true);
+          workerBackend = hc;
         } catch (err) {
           // Chat still works without herdr; tasks just can't launch.
           log.warn('workbench.herdr_unavailable', { code: errorCode(err) });
-          herdr = null;
+          workerBackend = null;
         }
       }
       if (seq !== startSeq) {
-        // stop() ran while this start was in flight: undo what came up after it.
-        if (herdr) await herdr.stopServer();
-        herdr = null;
+        // Stop ran while a worker backend was coming up.
+        if (workerBackend) await workerBackend.stopServer();
+        workerBackend = null;
+        localWorkers = null;
         ownsServer = false;
         return;
       }
+      if (workerBackend && !sshTarget) {
+        writeGate = createWriteGate({
+          fs: deps.fs,
+          dir: writeGateDir,
+          now: deps.now,
+          taskFor: liveTaskIn,
+          onChange: () => deps.onChange(),
+          onRequest: deps.onWriteRequest,
+          logger: log,
+        });
+        refreshSkills(true);
+      }
       setStatus('ready', null);
-      if (herdr) await sweepOrphanWorkspaces(herdr);
+      if (workerBackend) await sweepOrphanWorkspaces(workerBackend);
       cancelPoll = deps.every(POLL_MS, () => {
         writeGate?.pump();
         void poll();
       });
       advance();
-      log.info('workbench.started', { herdr: herdr !== null, proxied: resolved.view.proxied });
+      log.info('workbench.started', { localWorkers: localWorkers !== null, proxied: resolved.view.proxied });
     } catch (err) {
       log.error('workbench.start_failed', { code: errorCode(err) });
       disposeOrchestrator();
@@ -1576,6 +1621,12 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     rpc = null;
     log.warn('workbench.orchestrator_exited', { code: code ?? undefined });
     stopPolling();
+    if (localWorkers) {
+      void localWorkers.stopServer();
+      localWorkers = null;
+      workerBackend = null;
+      endLiveTasks();
+    }
     endTurn('interrupted');
     transcript.apply({ type: 'agent_settled' });
     setStatus('error', 'orchestrator_exited');
@@ -1663,8 +1714,9 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     disposeOrchestrator();
     endTurn('interrupted');
     transcript.apply({ type: 'agent_settled' });
-    const client = herdr;
-    herdr = null;
+    const client = workerBackend;
+    workerBackend = null;
+    localWorkers = null;
     // Close what our tasks opened before dropping the ids: the server stop below ends the
     // workers either way, but a workspace closed here never outlives a failed stop.
     if (client) await closeTaskWorkspaces(client);
@@ -1679,7 +1731,8 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     stopPolling();
     disposeOrchestrator();
     endTurn('interrupted');
-    if (herdrBinary && (herdr || ownsServer)) {
+    if (localWorkers) void localWorkers.stopServer();
+    if (herdrBinary && (workerBackend || ownsServer)) {
       // Detached so the stop completes even as AiOpt exits; it ends every worker.
       try {
         deps.spawnDetached(herdrBinary, ['--session', WORKBENCH_HERDR_SESSION, 'server', 'stop'], cliEnv, deps.homeDir);
@@ -1687,7 +1740,8 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
         log.warn('workbench.shutdown_failed', { code: errorCode(err) });
       }
     }
-    herdr = null;
+    workerBackend = null;
+    localWorkers = null;
     ownsServer = false;
   }
 
@@ -1921,7 +1975,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     return sanitizeWorkbenchText(prompt).slice(0, WORKBENCH_LIMITS.taskPrompt);
   }
 
-  function insertTask(title: string, prompt: string, origin: TaskOrigin, folderId: string | null, isolated: boolean): string {
+  function insertTask(title: string, prompt: string, origin: TaskOrigin, folderId: string | null, isolated: boolean, agent = settings.defaultAgent ?? 'pi'): string {
     let id = deps.randomId();
     while (tasks.has(id)) id = deps.randomId();
     const now = deps.now();
@@ -1931,6 +1985,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       prompt,
       status: 'proposed',
       origin,
+      agent,
       folderId,
       isolated,
       branch: null,
@@ -1960,7 +2015,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     if (title === '' || prompt === '') throwIpcError('INVALID_PARAMS', 'title and prompt are required');
     const folderId = draft.folderId ?? null;
     if (folderId !== null && !folderById(folderId)) throwIpcError('NOT_FOUND', 'folder not found');
-    const id = insertTask(title, prompt, 'user', folderId, draft.isolated === true);
+    const id = insertTask(title, prompt, 'user', folderId, draft.isolated === true, draft.agent);
     if (draft.dependsOn !== undefined && draft.dependsOn !== null) {
       assignDependsOn(id, draft.dependsOn);
     }
@@ -1970,6 +2025,9 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
 
   function updateTask(taskId: string, patch: Partial<TaskDraft>): void {
     const t = requireTask(taskId, 'edit');
+    if (patch.agent !== undefined && patch.agent !== t.agent && t.status !== 'proposed') {
+      throwIpcError('PRECONDITION_FAILED', 'the worker agent cannot change after launch');
+    }
     if (patch.title !== undefined) {
       const title = cleanTitle(patch.title);
       if (title === '') throwIpcError('INVALID_PARAMS', 'title is required');
@@ -1994,6 +2052,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       if (patch.dependsOn === null) t.dependsOn = [];
       else assignDependsOn(taskId, patch.dependsOn);
     }
+    if (patch.agent !== undefined) t.agent = patch.agent;
     t.updatedAt = deps.now();
     changed();
     advance();
@@ -2005,12 +2064,17 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     return n;
   }
 
+  function workerSupports(agent: WorkbenchAgent): boolean {
+    return agent === 'pi' || (localWorkers !== null && codexBinary !== null);
+  }
+
   /** Whether a launch would pass its preconditions (for batch and auto runs, which skip, not fail). */
   function canLaunch(t: TaskRecord): boolean {
     const folder = folderById(t.folderId);
     return (
       status === 'ready' &&
-      herdr !== null &&
+      workerBackend !== null &&
+      workerSupports(t.agent) &&
       taskAllows('launch', t.status) &&
       !launching.has(t.id) &&
       folder !== null &&
@@ -2022,7 +2086,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
 
   function runAll(): number {
     if (status !== 'ready') throwIpcError('PRECONDITION_FAILED', 'workbench is not running');
-    if (!herdr) throwIpcError('PRECONDITION_FAILED', 'herdr is not available');
+    if (!workerBackend) throwIpcError('PRECONDITION_FAILED', 'worker backend is not available');
     let n = 0;
     for (const t of [...tasks.values()].sort((a, b) => a.createdAt - b.createdAt)) {
       if (t.status !== 'proposed' || !canLaunch(t)) continue;
@@ -2035,8 +2099,8 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   function launchTask(taskId: string): void {
     const t = requireTask(taskId, 'launch');
     if (status !== 'ready') throwIpcError('PRECONDITION_FAILED', 'workbench is not running');
-    const client = herdr;
-    if (!client) throwIpcError('PRECONDITION_FAILED', 'herdr is not available');
+    const client = workerBackend;
+    if (!client || !workerSupports(t.agent)) throwIpcError('PRECONDITION_FAILED', 'the selected worker is not available');
     const folder = folderById(t.folderId);
     if (!folder) throwIpcError('PRECONDITION_FAILED', 'pick a folder first');
     if (t.isolated && !folder.isGitRepo && !t.worktreePath) {
@@ -2062,10 +2126,10 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     });
   }
 
-  async function runLaunch(client: HerdrClient, t: TaskRecord, folder: FolderRecord): Promise<void> {
+  async function runLaunch(client: WorkerBackend, t: TaskRecord, folder: FolderRecord): Promise<void> {
     const seq = startSeq;
     try {
-      if (!deps.fs.isDirectory(folder.path)) {
+      if (!deps.fs.isDirectory(folder.path) || (localWorkers && deps.fs.realpath(folder.path) !== folder.path)) {
         fail(t, 'folder_missing');
         return;
       }
@@ -2073,13 +2137,17 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       let paneId: string;
       if (t.isolated) {
         if (t.worktreePath && deps.fs.isDirectory(t.worktreePath)) {
-          // Relaunch into the checkout a previous run left.
+          // Relaunch only into a checkout Git still registers for the granted repository.
+          if (localWorkers && (t.worktreeRepo !== folder.path || !(await isRegisteredCheckout(folder.path, t.worktreePath)))) {
+            fail(t, 'folder_missing');
+            return;
+          }
           const ref = await client.workspaceCreate(t.worktreePath, t.title);
           workspaceId = ref.workspaceId;
           paneId = ref.paneId;
         } else {
           const branch = t.branch ?? `wb/${branchSlugFor(t.title, t.id)}`;
-          if (!isValidWorkbenchBranch(branch)) throw new HerdrError('invalid', 'bad branch');
+          if (!isValidWorkbenchBranch(branch)) throw new Error('Invalid workbench branch');
           t.branch = branch;
           const ref = await client.worktreeCreate(folder.path, branch);
           workspaceId = ref.workspaceId;
@@ -2088,6 +2156,8 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
           t.worktreeRepo = folder.path;
           t.repoKey = ref.repoKey;
           t.baseCommit = await launchBase(ref.path);
+          // Record the checkout even when the launch was stopped during Git creation.
+          changed();
         }
       } else {
         // In place: the folder's HEAD when the task first ran (a relaunch continues its work).
@@ -2096,18 +2166,25 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
         workspaceId = ref.workspaceId;
         paneId = ref.paneId;
       }
+      if (seq !== startSeq || t.status !== 'starting') {
+        await client.workspaceClose(workspaceId);
+        return;
+      }
       t.workspaceId = workspaceId;
       paneOfTask.set(t.id, paneId);
       const agentName = `wb-${t.id}`;
       t.agentName = agentName;
-      if (writeGate) {
+      if (writeGate && t.agent === 'pi') {
         refreshSkills(true);
         deps.fs.mkdirp(taskSessionDir(t.id));
       }
-      await client.agentStart(agentName, paneId, writeGate ? workerArgs(t.id) : WORKER_PI_ARGS);
+      const args = writeGate && t.agent === 'pi' ? workerArgs(t.id) : WORKER_PI_ARGS;
+      if (t.agent === 'codex') await client.agentStart(agentName, paneId, args, 'codex');
+      else await client.agentStart(agentName, paneId, args);
       // The board keeps the prompt as written; @session excerpts are attached only on the way
       // to the worker (same as the coordinator chat), so the snapshot and list_tasks stay small.
-      await client.agentPrompt(agentName, skillCommandLine(await withSessionContext(t.prompt)));
+      const prompt = await withSessionContext(t.prompt);
+      await client.agentPrompt(agentName, t.agent === 'pi' ? skillCommandLine(prompt) : prompt);
       if (seq !== startSeq || t.status !== 'starting') {
         // Stopped (or the workbench restarted) while the worker came up: nothing will ever
         // close this workspace if we don't, since stop already ran past it.
@@ -2133,7 +2210,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   }
 
   /** Close the worker's workspace (ending pi), plus herdr's repo workspace once unused. */
-  async function closeWorkspace(client: HerdrClient, t: TaskRecord): Promise<void> {
+  async function closeWorkspace(client: WorkerBackend, t: TaskRecord): Promise<void> {
     const workspaceId = t.workspaceId;
     t.workspaceId = null;
     if (!workspaceId) return;
@@ -2161,7 +2238,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     }
   }
 
-  async function closeTaskWorkspaces(client: HerdrClient): Promise<void> {
+  async function closeTaskWorkspaces(client: WorkerBackend): Promise<void> {
     for (const t of tasks.values()) {
       if (t.workspaceId) await closeWorkspace(client, t);
     }
@@ -2173,7 +2250,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
    * that no task claims is a leftover: a launch that died half-way, a crash, a pane the user
    * closed by hand. Bounds what the session can accumulate over a long run.
    */
-  async function sweepOrphanWorkspaces(client: HerdrClient): Promise<void> {
+  async function sweepOrphanWorkspaces(client: WorkerBackend): Promise<void> {
     const held = new Set([...tasks.values()].map((t) => t.workspaceId).filter((id): id is string => id !== null));
     let rows: Awaited<ReturnType<HerdrClient['workspaceList']>>;
     try {
@@ -2198,18 +2275,19 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     if (closed > 0) log.info('workbench.swept_workspaces', { closed });
   }
 
-  function requireHerdr(): HerdrClient {
-    if (!herdr) throwIpcError('PRECONDITION_FAILED', 'herdr is not available');
-    return herdr;
+  function requireWorkerBackend(): WorkerBackend {
+    if (!workerBackend) throwIpcError('PRECONDITION_FAILED', 'worker backend is not available');
+    return workerBackend;
   }
 
   async function messageTask(taskId: string, text: string): Promise<void> {
     const t = requireTask(taskId, 'message');
-    const client = requireHerdr();
+    const client = requireWorkerBackend();
     const message = sanitizeWorkbenchText(text).slice(0, WORKBENCH_LIMITS.taskPrompt);
     if (message === '' || !t.agentName) throwIpcError('INVALID_PARAMS', 'message is empty');
     try {
-      await client.agentPrompt(t.agentName, skillCommandLine(await withSessionContext(message)));
+      const prompt = await withSessionContext(message);
+      await client.agentPrompt(t.agentName, t.agent === 'pi' ? skillCommandLine(prompt) : prompt);
     } catch (err) {
       log.warn('workbench.task_message_failed', { code: errorCode(err) });
       throwIpcError('UPSTREAM_ERROR', 'could not reach the worker');
@@ -2224,7 +2302,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
 
   async function endTask(taskId: string, action: 'complete' | 'stop'): Promise<void> {
     const t = requireTask(taskId, action);
-    const client = herdr;
+    const client = workerBackend;
     if (client && t.agentName && isLiveTaskStatus(t.status)) {
       t.outputTail = await readTail(client, t.agentName);
     }
@@ -2263,7 +2341,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
     advance();
   }
 
-  async function readTail(client: HerdrClient, agentName: string): Promise<string> {
+  async function readTail(client: WorkerBackend, agentName: string): Promise<string> {
     try {
       const text = await client.agentRead(agentName, WORKBENCH_LIMITS.outputLines);
       return sanitizeWorkbenchText(text).trim().slice(-WORKBENCH_LIMITS.taskOutputTail);
@@ -2307,9 +2385,9 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   async function taskOutput(taskId: string): Promise<TaskOutput> {
     const t = tasks.get(taskId);
     if (!t) throwIpcError('NOT_FOUND', 'task not found');
-    const items = taskChatItems(taskId);
+    const items = t.agent === 'codex' && t.agentName ? localWorkers?.chat(t.agentName) ?? null : taskChatItems(taskId);
     if (!t.agentName || !isLiveTaskStatus(t.status) || launching.has(taskId)) return { text: '', items };
-    const client = requireHerdr();
+    const client = requireWorkerBackend();
     try {
       const text = await client.agentRead(t.agentName, WORKBENCH_LIMITS.outputLines);
       // Terminal text is shown as plain text: strip control characters (escape sequences).
@@ -2380,16 +2458,23 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
 
   /** HEAD of a checkout this machine can read, for a task's base; null when remote or unknown. */
   async function launchBase(dir: string): Promise<string | null> {
-    if (herdrSshTarget()) return null;
+    if (remoteWorkers) return null;
     const exec = localGit();
     return exec ? readHeadCommit(exec, dir) : null;
+  }
+
+  async function isRegisteredCheckout(repo: string, checkout: string): Promise<boolean> {
+    const git = localGit();
+    if (!git || checkout === repo || deps.fs.realpath(checkout) !== checkout) return false;
+    const result = await git([...GIT_SAFE_CONFIG, '-C', repo, 'worktree', 'list', '--porcelain', '-z']);
+    return result.code === 0 && result.stdout.split('\0').includes(`worktree ${checkout}`);
   }
 
   async function taskChanges(taskId: string): Promise<TaskChanges> {
     const t = tasks.get(taskId);
     if (!t) throwIpcError('NOT_FOUND', 'task not found');
     // A remote herdr's checkouts live on the other machine: nothing here to read.
-    if (herdrSshTarget()) throwIpcError('PRECONDITION_FAILED', 'changes are not available for a remote herdr');
+    if (remoteWorkers || (!workerBackend && herdrSshTarget())) throwIpcError('PRECONDITION_FAILED', 'changes are not available for a remote herdr');
     let dir: string | null = null;
     if (t.isolated) dir = t.worktreePath;
     else {
@@ -2410,7 +2495,7 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
   // --- polling --------------------------------------------------------------------------
 
   async function poll(): Promise<void> {
-    const client = herdr;
+    const client = workerBackend;
     if (polling || !client || status !== 'ready') return;
     refreshSkills(false);
     // Sweep only between launches: a launch opens its workspace before the task records it.
@@ -2436,7 +2521,8 @@ export function createWorkbenchManager(deps: WorkbenchDeps): WorkbenchManager {
       for (const t of watched) {
         if (!isLiveTaskStatus(t.status) || launching.has(t.id)) continue;
         const row = byName.get(t.agentName!);
-        const next: TaskStatus = row ? nextTaskStatus(t.status, row.status, now - t.promptAt) : 'failed';
+        const workerStatus = row && writeGate?.pending().some((req) => req.taskId === t.id) ? 'blocked' : row?.status;
+        const next: TaskStatus = workerStatus ? nextTaskStatus(t.status, workerStatus, now - t.promptAt) : 'failed';
         if (next === t.status) continue;
         t.status = next;
         if (next === 'failed') {

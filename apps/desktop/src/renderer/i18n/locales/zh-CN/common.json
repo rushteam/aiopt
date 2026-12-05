@@ -7,6 +7,7 @@
     "home": "主页"
   },
   "titleBar": {
+    "navigation": "主导航",
     "menu": "菜单",
     "menuItems": {
       "settings": "设置",
@@ -704,6 +705,7 @@
       }
     },
   "sessions": {
+    "agentSessions": "本机 Agent 会话",
     "title": "会话",
     "search": "搜索会话",
     "agentFilter": "按 Agent 筛选",
@@ -899,6 +901,13 @@
       "git": "git",
       "hint": "Agent 只会在这些文件夹里运行；协调者只能读取它们。"
     },
+    "agents": {
+      "label": "任务 Agent",
+      "defaultLabel": "默认任务 Agent",
+      "startHint": "启动 Pi 协调者。每个本地任务可选择 Pi 或 Codex。",
+      "codexHint": "Codex 使用本机 CLI 的配置及任务目录沙箱，拒绝权限提升。",
+      "codexUnavailable": "未找到 Codex CLI。请在本机安装后重启工作台。"
+    },
     "writeGate": {
       "title": "写入工作台文件夹以外的位置",
       "writeMessage": "任务「{{task}}」想在工作台文件夹以外写入文件：",
@@ -912,6 +921,7 @@
       "title": "提议的任务",
       "hint": "为每个任务选好文件夹后批准。你批准之前，任何任务都不会执行。",
       "blocked": {
+        "agent": "Codex 任务需要在本机工作台运行，并安装 Codex CLI。",
         "session": "请先启动工作台。",
         "folder": "请先选择文件夹。",
         "limit": "运行中的任务已达上限。"
@@ -1207,7 +1217,7 @@
       "failed": "失败"
     },
     "failure": {
-      "herdr_error": "herdr 无法启动该 Agent。",
+      "herdr_error": "无法启动任务 Agent。请检查 CLI 配置和任务文件夹。",
       "folder_missing": "该文件夹已不存在。",
       "agent_lost": "该 Agent 的窗格已关闭。"
     },

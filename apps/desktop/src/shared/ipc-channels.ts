@@ -66,6 +66,7 @@ import type {
   TaskChanges,
   WorkbenchChatPage,
   WorkbenchSnapshot,
+  WorkbenchAgent,
 } from './workbench';
 
 /** The exhaustive set of invoke channels the app exposes (renderer → main). */
@@ -1025,6 +1026,7 @@ export interface WorkbenchTaskRef {
 }
 
 export interface WorkbenchTaskCreateRequest {
+  agent?: WorkbenchAgent;
   title: string;
   prompt: string;
   folderId: string | null;
@@ -1033,6 +1035,7 @@ export interface WorkbenchTaskCreateRequest {
 
 /** Omitted fields are left as they are. */
 export interface WorkbenchTaskUpdateRequest {
+  agent?: WorkbenchAgent;
   taskId: string;
   title?: string;
   prompt?: string;
@@ -1070,6 +1073,7 @@ export interface WorkbenchConversationRenameRequest {
 
 /** Omitted fields are left as they are. */
 export interface WorkbenchSettingsUpdateRequest {
+  defaultAgent?: WorkbenchAgent;
   autoRun?: boolean;
   notifyCoordinator?: boolean;
   autoLaunchDependents?: boolean;
